@@ -6,6 +6,8 @@ export const ENDPOINTS = {
     login: '/auth/login',
     logout: '/auth/logout',
     me: '/auth/me',
+    inscriptionStatus: '/auth/inscription-status',
+    registerSociete: '/auth/register-societe',
   },
   dashboard: {
     summary: '/dashboard/summary',
@@ -60,5 +62,15 @@ export const ENDPOINTS = {
   },
   parametres: {
     societe: '/parametres/societe',
+    platform: '/parametres/platform',
+  },
+  societes: {
+    list: '/societes',
+    detail: (id: string) => `/societes/${id}`,
+  },
+  platform: {
+    summary: '/dashboard/platform-summary',
+    stats: '/dashboard/platform-stats',
+    activity: '/dashboard/platform-activity',
   },
 } as const

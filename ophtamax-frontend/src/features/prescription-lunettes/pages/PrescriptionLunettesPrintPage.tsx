@@ -184,27 +184,55 @@ function OrdonnanceLunettesBody({ item }: { item: PrescriptionLunettes }) {
         </tbody>
       </table>
 
+      {/* Additions OD / OG */}
+      <div className="mb-4 grid grid-cols-2 gap-4 text-sm">
+        <p>
+          <span className="font-semibold">Addition OD :</span> {cell(item.od_addition) || '—'}
+        </p>
+        <p>
+          <span className="font-semibold">Addition OG :</span> {cell(item.og_addition) || '—'}
+        </p>
+      </div>
+
       {/* Options foyer / traitements */}
-      <div className="mb-8 grid grid-cols-2 gap-8">
+      <div className="mb-6 grid grid-cols-2 gap-8">
         <div className="space-y-2">
           <Check checked={isSimple} label="Simple foyer" />
           <Check checked={isDouble} label="Double foyer" />
           <Check checked={isProgressif} label="Progressif" />
+          {item.type_verre?.trim() ? (
+            <p className="pt-1 text-xs text-[#555]">Type de verre : {item.type_verre}</p>
+          ) : null}
         </div>
         <div className="space-y-2">
           <Check checked={traitements.includes('Protogray')} label="Protogray" />
           <Check checked={traitements.includes('Anti-reflet')} label="Anti-reflet" />
           <Check checked={traitements.includes('Teinte A')} label="Teinte A" />
           <Check checked={traitements.includes('Teinte AB')} label="Teinte AB" />
+          {traitements
+            .filter(
+              (t) => !['Protogray', 'Anti-reflet', 'Teinte A', 'Teinte AB'].includes(t),
+            )
+            .map((t) => (
+              <Check key={t} checked label={t} />
+            ))}
         </div>
       </div>
 
-      {item.correction && (
-        <div className="mb-6 text-sm text-[#444]">
-          <p>
-            <span className="font-semibold">Consignes : </span>
-            {item.correction}
-          </p>
+      {(item.correction?.trim() || item.notes?.trim()) && (
+        <div className="mb-6 space-y-2 text-sm text-[#444]">
+          {item.correction?.trim() ? (
+            <p>
+              <span className="font-semibold">Consignes : </span>
+              <span className="whitespace-pre-wrap">{item.correction}</span>
+            </p>
+          ) : null}
+          {item.notes?.trim() ? (
+            <p>
+              <span className="font-semibold">Notes : </span>
+              <span className="whitespace-pre-wrap">{item.notes}</span>
+            </p>
+          ) : null}
         </div>
       )}
 

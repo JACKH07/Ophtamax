@@ -1,6 +1,11 @@
 import type { Permission, RoleCode } from '@/api/types/auth'
 
 export const ROUTE_ACCESS: Record<string, RoleCode[]> = {
+  '/platform': ['SUPER_ADMIN'],
+  '/platform/stats': ['SUPER_ADMIN'],
+  '/platform/activite': ['SUPER_ADMIN'],
+  '/platform/parametres': ['SUPER_ADMIN'],
+  '/societes': ['SUPER_ADMIN'],
   '/dashboard': ['ADMIN', 'SEC', 'OPHT', 'ASS', 'COMPTA'],
   '/patients': ['ADMIN', 'SEC', 'OPHT', 'ASS', 'COMPTA'],
   '/agenda': ['ADMIN', 'SEC', 'OPHT', 'ASS'],
@@ -14,10 +19,23 @@ export const ROUTE_ACCESS: Record<string, RoleCode[]> = {
   '/assurances': ['ADMIN', 'OPHT', 'ASS'],
   '/examens': ['ADMIN', 'OPHT', 'ASS'],
   '/parametres': ['ADMIN'],
-  '/utilisateurs': ['ADMIN'],
+  '/utilisateurs': ['ADMIN', 'SUPER_ADMIN'],
 }
 
 export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
+  SUPER_ADMIN: [
+    'platform.manage',
+    'societes.manage',
+    'users.manage',
+    'settings.manage',
+    'patients.create',
+    'patients.edit',
+    'patients.delete',
+    'consultations.write',
+    'ordonnance.print',
+    'facturation.write',
+    'caisse.access',
+  ],
   ADMIN: [
     'patients.create',
     'patients.edit',
@@ -65,4 +83,8 @@ export function canAccessRoute(role: RoleCode, path: string): boolean {
 
 export function hasPermission(role: RoleCode, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false
+}
+
+export function homePathForRole(role: RoleCode): string {
+  return role === 'SUPER_ADMIN' ? '/platform' : '/dashboard'
 }

@@ -20,11 +20,30 @@ interface NavGroup {
   items: NavItem[]
 }
 
+const PLATFORM_DASHBOARD_ITEM: NavItem = {
+  label: 'Plateforme',
+  path: PATHS.platform,
+  icon: 'hub',
+}
+
 const DASHBOARD_ITEM: NavItem = {
   label: 'Tableau de bord',
   path: PATHS.dashboard,
   icon: 'dashboard',
 }
+
+const PLATFORM_NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'Plateforme',
+    items: [
+      { label: 'Sociétés', path: PATHS.societes, icon: 'apartment' },
+      { label: 'Utilisateurs', path: PATHS.utilisateurs, icon: 'person_add' },
+      { label: 'Statistiques', path: PATHS.platformStats, icon: 'analytics' },
+      { label: 'Activité', path: PATHS.platformActivite, icon: 'history' },
+      { label: 'Paramètres', path: PATHS.platformParametres, icon: 'settings' },
+    ],
+  },
+]
 
 const NAV_GROUPS: NavGroup[] = [
   {
@@ -83,8 +102,11 @@ export function Sidebar() {
   const role = user?.id_role ?? 'ADMIN'
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
-  const showDashboard = canSeeNav(role, DASHBOARD_ITEM.path)
-  const visibleGroups = NAV_GROUPS.map((group) => ({
+  const isSuperAdmin = role === 'SUPER_ADMIN'
+  const homeItem = isSuperAdmin ? PLATFORM_DASHBOARD_ITEM : DASHBOARD_ITEM
+  const showDashboard = canSeeNav(role, homeItem.path)
+  const sourceGroups = isSuperAdmin ? PLATFORM_NAV_GROUPS : NAV_GROUPS
+  const visibleGroups = sourceGroups.map((group) => ({
     ...group,
     items: group.items.filter((item) => canSeeNav(role, item.path)),
   })).filter((group) => group.items.length > 0)
@@ -120,20 +142,22 @@ export function Sidebar() {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => navigate(PATHS.consultationNouvelle)}
-        className="mb-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary-container px-4 py-3 text-label-md font-semibold text-on-primary-container shadow-sm transition-colors hover:bg-primary hover:text-on-primary"
-      >
-        <MaterialIcon name="add" className="text-[18px]" />
-        Nouvelle Consultation
-      </button>
+      {!isSuperAdmin && (
+        <button
+          type="button"
+          onClick={() => navigate(PATHS.consultationNouvelle)}
+          className="mb-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary-container px-4 py-3 text-label-md font-semibold text-on-primary-container shadow-sm transition-colors hover:bg-primary hover:text-on-primary"
+        >
+          <MaterialIcon name="add" className="text-[18px]" />
+          Nouvelle Consultation
+        </button>
+      )}
 
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto">
         {showDashboard && (
           <ul className="flex flex-col gap-1">
             <li>
-              <NavItemLink item={DASHBOARD_ITEM} />
+              <NavItemLink item={homeItem} />
             </li>
           </ul>
         )}

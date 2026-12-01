@@ -107,12 +107,32 @@ function BulletinExamenBody({ item }: { item: PrescriptionExamen }) {
             {item.examens || '\u00A0'}
           </p>
         </div>
+        {item.notes?.trim() ? (
+          <div>
+            <p className="mb-1 font-bold uppercase">Notes / consignes :</p>
+            <p className="min-h-8 border-b border-dotted border-[#666] pb-1 whitespace-pre-wrap">
+              {item.notes}
+            </p>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-10 flex items-end justify-between gap-6">
-        <p className="text-sm">
-          <span className="font-bold">Date :</span> {dateLabel}
-        </p>
+        <div className="space-y-1 text-sm">
+          <p>
+            <span className="font-bold">Date :</span> {dateLabel}
+          </p>
+          {item.service?.trim() ? (
+            <p>
+              <span className="font-bold">Service :</span> {item.service}
+            </p>
+          ) : null}
+          {item.bulletin_de?.trim() ? (
+            <p>
+              <span className="font-bold">Bulletin :</span> {item.bulletin_de}
+            </p>
+          ) : null}
+        </div>
         <div className="text-right">
           <p className="text-sm font-semibold">{item.medecin || 'Médecin'}</p>
           <p className="text-xs text-[#555]">Ophtalmologiste</p>

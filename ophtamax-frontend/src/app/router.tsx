@@ -4,12 +4,20 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { ProtectedRoute } from '@/components/guards/ProtectedRoute'
 import { RoleGuard } from '@/components/guards/RoleGuard'
 import { AgendaPage } from '@/features/agenda/pages/AgendaPage'
+import { InscriptionPage } from '@/features/auth/pages/InscriptionPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { ConsultationDetailPage } from '@/features/consultations/pages/ConsultationDetailPage'
 import { ConsultationDocPrintPage } from '@/features/consultations/pages/ConsultationDocPrintPage'
 import { ConsultationFormPage } from '@/features/consultations/pages/ConsultationFormPage'
 import { ConsultationsListPage } from '@/features/consultations/pages/ConsultationsListPage'
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
+import { PlatformActivityPage } from '@/features/platform/pages/PlatformActivityPage'
+import { PlatformDashboardPage } from '@/features/platform/pages/PlatformDashboardPage'
+import { PlatformSettingsPage } from '@/features/platform/pages/PlatformSettingsPage'
+import { PlatformStatsPage } from '@/features/platform/pages/PlatformStatsPage'
+import { SocietesListPage } from '@/features/platform/pages/SocietesListPage'
+import { homePathForRole } from '@/routes/rolePermissions'
+import { useAuthStore } from '@/stores/authStore'
 import { FacturationPage } from '@/features/facturation/pages/FacturationPage'
 import { FacturePrintPage } from '@/features/facturation/pages/FacturePrintPage'
 import { OrdonnanceFormPage } from '@/features/ordonnances/pages/OrdonnanceFormPage'
@@ -31,6 +39,11 @@ import { UtilisateursListPage } from '@/features/utilisateurs/pages/Utilisateurs
 import { ForbiddenPage } from '@/pages/ForbiddenPage'
 import { PATHS } from '@/routes/paths'
 
+function HomeRedirect() {
+  const role = useAuthStore((s) => s.user?.id_role)
+  return <Navigate to={role ? homePathForRole(role) : PATHS.dashboard} replace />
+}
+
 export function AppRouter() {
   return (
     <BrowserRouter>
@@ -39,12 +52,27 @@ export function AppRouter() {
           path={PATHS.login}
           element={USE_MOCK ? <Navigate to={PATHS.dashboard} replace /> : <LoginPage />}
         />
+        <Route
+          path={PATHS.inscription}
+          element={USE_MOCK ? <Navigate to={PATHS.dashboard} replace /> : <InscriptionPage />}
+        />
         <Route path={PATHS.forbidden} element={<ForbiddenPage />} />
 
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
-            <Route index element={<Navigate to={PATHS.dashboard} replace />} />
-            <Route path={PATHS.dashboard} element={<DashboardPage />} />
+            <Route index element={<HomeRedirect />} />
+            <Route element={<RoleGuard pathPrefix={PATHS.platform} />}>
+              <Route path={PATHS.platform} element={<PlatformDashboardPage />} />
+              <Route path={PATHS.platformStats} element={<PlatformStatsPage />} />
+              <Route path={PATHS.platformActivite} element={<PlatformActivityPage />} />
+              <Route path={PATHS.platformParametres} element={<PlatformSettingsPage />} />
+            </Route>
+            <Route element={<RoleGuard pathPrefix={PATHS.societes} />}>
+              <Route path={PATHS.societes} element={<SocietesListPage />} />
+            </Route>
+            <Route element={<RoleGuard pathPrefix={PATHS.dashboard} />}>
+              <Route path={PATHS.dashboard} element={<DashboardPage />} />
+            </Route>
 
             <Route element={<RoleGuard pathPrefix={PATHS.patients} />}>
               <Route path={PATHS.patients} element={<PatientsListPage />} />
@@ -119,7 +147,7 @@ export function AppRouter() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to={PATHS.dashboard} replace />} />
+        <Route path="*" element={<HomeRedirect />} />
       </Routes>
     </BrowserRouter>
   )

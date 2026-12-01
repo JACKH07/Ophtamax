@@ -241,7 +241,7 @@ export interface AppUser {
   prenoms: string
   login_user: string
   email: string
-  id_role: 'ADMIN' | 'SEC' | 'OPHT' | 'ASS' | 'COMPTA'
+  id_role: 'SUPER_ADMIN' | 'ADMIN' | 'SEC' | 'OPHT' | 'ASS' | 'COMPTA'
   fonction: string
   actif: boolean
 }
@@ -257,4 +257,91 @@ export interface SocieteInfo {
   adresse: string
   contact: string
   slogan: string
+}
+
+/** Société plateforme (multi-tenant) */
+export interface Societe {
+  id: string
+  code: string
+  raison_sociale: string
+  nom: string
+  slogan: string
+  sigle: string
+  adresse: string
+  ville: string
+  pays: string
+  telephone: string
+  contact: string
+  email: string
+  site_web: string
+  nom_dirigeant: string
+  devise: string
+  actif: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface SocieteFormData {
+  code: string
+  raison_sociale: string
+  nom: string
+  slogan?: string
+  adresse?: string
+  ville?: string
+  pays?: string
+  telephone?: string
+  contact?: string
+  email?: string
+  nom_dirigeant?: string
+  actif?: boolean
+}
+
+export interface PlatformSummary {
+  societes_total: number
+  societes_actives: number
+  societes_inactives: number
+  users_total: number
+  patients_total: number
+  consultations_total: number
+  consultations_today: number
+  recent_societes: Societe[]
+}
+
+export interface PlatformStatsSeriesDay {
+  date: string
+  label: string
+  consultations: number
+  ca: number
+}
+
+export interface PlatformStats {
+  societes_total: number
+  societes_actives: number
+  users_total: number
+  patients_total: number
+  consultations_total: number
+  consultations_today: number
+  rdv_today: number
+  file_attente_today: number
+  ordonnances_total: number
+  factures_total: number
+  ca_paye: number
+  ca_impaye: number
+  series_7j: PlatformStatsSeriesDay[]
+}
+
+export interface PlatformActivityEvent {
+  type: string
+  label: string
+  at: string
+  ref?: string | null
+}
+
+export interface PlatformSettings {
+  platform_name: string
+  support_email: string
+  inscription_ouverte: string
+  session_timeout_min: string
+  devise_defaut: string
+  message_maintenance: string
 }

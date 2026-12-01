@@ -39,7 +39,8 @@ apiClient.interceptors.response.use(
       } catch {
         // ignore
       }
-      if (!window.location.pathname.includes('/login')) {
+      const path = window.location.pathname
+      if (!path.includes('/login') && !path.includes('/inscription')) {
         window.location.href = '/login'
       }
     }

@@ -1,6 +1,8 @@
-export type RoleCode = 'ADMIN' | 'SEC' | 'OPHT' | 'ASS' | 'COMPTA'
+export type RoleCode = 'SUPER_ADMIN' | 'ADMIN' | 'SEC' | 'OPHT' | 'ASS' | 'COMPTA'
 
 export type Permission =
+  | 'platform.manage'
+  | 'societes.manage'
   | 'patients.create'
   | 'patients.edit'
   | 'patients.delete'
@@ -19,6 +21,7 @@ export interface User {
   email: string
   id_role: RoleCode
   fonction: string
+  id_societe?: string | null
 }
 
 export interface AuthResponse {

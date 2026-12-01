@@ -3,12 +3,17 @@ import { Link, useParams } from 'react-router-dom'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
 import {
   PrintDocumentHeader,
-  PrintLinesTable,
   PrintSheet,
   PrintSignature,
 } from '@/components/common/PrintDocumentHeader'
 import { fetchOrdonnance } from '@/features/ordonnances/services/ordonnanceService'
 import { PATHS } from '@/routes/paths'
+import { formatDateFr } from '@/utils/date'
+
+function val(v?: string) {
+  const t = (v ?? '').trim()
+  return t || '—'
+}
 
 export function OrdonnancePrintPage() {
   const { id } = useParams()
@@ -38,12 +43,14 @@ export function OrdonnancePrintPage() {
             >
               Modifier
             </Link>
-            <Link
-              to={`${PATHS.patients}/${item.patient_id}`}
-              className="text-secondary hover:text-primary hover:underline"
-            >
-              Fiche patient
-            </Link>
+            {item.patient_id ? (
+              <Link
+                to={`${PATHS.patients}/${item.patient_id}`}
+                className="text-secondary hover:text-primary hover:underline"
+              >
+                Fiche patient
+              </Link>
+            ) : null}
           </div>
           <button
             type="button"
@@ -64,33 +71,41 @@ export function OrdonnancePrintPage() {
         columns={[
           {
             title: 'Patient',
+            lines: [<strong key="n">{val(item.patient_name)}</strong>],
+          },
+          {
+            title: 'Prescription',
             lines: [
-              <strong key="n">{item.patient_name || '—'}</strong>,
-              item.diagnostic ? `Diagnostic : ${item.diagnostic}` : '—',
+              `Date : ${formatDateFr(item.date) || '—'}`,
+              item.diagnostic ? `Diagnostic : ${item.diagnostic}` : 'Diagnostic : —',
             ],
           },
           {
-            title: 'Détails',
-            lines: ['Ordonnance médicale', item.notes || 'Sans instruction particulière'],
-          },
-          {
             title: 'Médecin',
-            lines: [item.medecin || '—', 'Ophtalmologiste'],
+            lines: [val(item.medecin), 'Ophtalmologiste'],
           },
         ]}
       />
 
-      <PrintLinesTable
-        headers={['Article / Traitement', 'Posologie']}
-        rows={[
-          {
-            cells: ['Traitement prescrit', 'Selon prescription'],
-            description: item.contenu || '—',
-          },
-        ]}
-      />
+      <section className="mb-5 overflow-hidden rounded border border-[#ccc]">
+        <h3 className="bg-[#1a4a5c] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+          Traitement prescrit (médicaments)
+        </h3>
+        <div className="p-4 text-[13px] leading-relaxed text-[#222]">
+          <p className="whitespace-pre-wrap">{val(item.contenu)}</p>
+        </div>
+      </section>
 
-      <PrintSignature name={item.medecin} />
+      <section className="mb-6 overflow-hidden rounded border border-[#ccc]">
+        <h3 className="bg-[#1a4a5c] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+          Instructions / Notes
+        </h3>
+        <div className="p-4 text-[13px] leading-relaxed text-[#222]">
+          <p className="whitespace-pre-wrap">{val(item.notes)}</p>
+        </div>
+      </section>
+
+      <PrintSignature name={item.medecin || 'Médecin'} />
     </PrintSheet>
   )
 }

@@ -1,15 +1,108 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
+import type { ExamenOeil } from '@/api/types/entities'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
 import {
   PrintDocumentHeader,
-  PrintLinesTable,
   PrintSheet,
   PrintSignature,
 } from '@/components/common/PrintDocumentHeader'
 import { fetchConsultation } from '@/features/consultations/services/consultationService'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr } from '@/utils/date'
+
+function val(v?: string) {
+  const t = (v ?? '').trim()
+  return t || '—'
+}
+
+function EyePrintBlock({ title, examen }: { title: string; examen: ExamenOeil }) {
+  return (
+    <section className="overflow-hidden rounded border border-[#ccc]">
+      <h3 className="bg-[#1a4a5c] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+        {title}
+      </h3>
+      <div className="space-y-3 p-3 text-[12px] leading-snug text-[#222]">
+        <div>
+          <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+            Acuité visuelle
+          </p>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <p>
+              <span className="text-[#666]">VL (Sans Corr.)</span>
+              <br />
+              <strong>{val(examen.vl_sans)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">VL (Avec Corr.)</span>
+              <br />
+              <strong>{val(examen.vl_avec)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">VP (Sans Corr.)</span>
+              <br />
+              <strong>{val(examen.vp_sans)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">VP (Avec Corr.)</span>
+              <br />
+              <strong>{val(examen.vp_avec)}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+            Réfraction &amp; tension
+          </p>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <p>
+              <span className="text-[#666]">Sphère</span>
+              <br />
+              <strong>{val(examen.sphere)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">Cylindre</span>
+              <br />
+              <strong>{val(examen.cylindre)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">Axe (°)</span>
+              <br />
+              <strong>{val(examen.axe)}</strong>
+            </p>
+            <p>
+              <span className="text-[#666]">PIO (mmHg)</span>
+              <br />
+              <strong>{val(examen.pio)}</strong>
+            </p>
+            <p className="col-span-2">
+              <span className="text-[#666]">Addition</span>
+              <br />
+              <strong>{val(examen.addition)}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+            Examen clinique
+          </p>
+          <p className="mb-2">
+            <span className="text-[#666]">Segment antérieur</span>
+            <br />
+            <span className="whitespace-pre-wrap">{val(examen.segment_anterieur)}</span>
+          </p>
+          <p>
+            <span className="text-[#666]">Fond d&apos;œil</span>
+            <br />
+            <span className="whitespace-pre-wrap">{val(examen.fond_oeil)}</span>
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 export function ConsultationDocPrintPage() {
   const { id } = useParams()
@@ -23,6 +116,10 @@ export function ConsultationDocPrintPage() {
   if (!c) {
     return <div className="py-12 text-center text-secondary">Chargement...</div>
   }
+
+  const prochainRdv = c.prochain_rdv_date
+    ? `${formatDateFr(c.prochain_rdv_date)}${c.prochain_rdv_delai ? ` (${c.prochain_rdv_delai})` : ''}`
+    : c.prochain_rdv_delai || '—'
 
   return (
     <PrintSheet
@@ -47,7 +144,7 @@ export function ConsultationDocPrintPage() {
       }
     >
       <PrintDocumentHeader
-        title="Consultation"
+        title="Compte-rendu de consultation"
         documentRef={c.dossier_numero ? `Dossier nº ${c.dossier_numero}` : undefined}
         date={c.datecons}
         message="Fiche clinique ophtalmologique."
@@ -60,58 +157,49 @@ export function ConsultationDocPrintPage() {
             ],
           },
           {
-            title: 'Détails',
+            title: 'Consultation',
             lines: [
-              c.diagnostic || 'Consultation',
-              c.prochain_rdv_date
-                ? `Prochain RDV : ${formatDateFr(c.prochain_rdv_date)}${c.prochain_rdv_delai ? ` (${c.prochain_rdv_delai})` : ''}`
-                : c.prochain_rdv_delai
-                  ? `Prochain RDV : ${c.prochain_rdv_delai}`
-                  : '—',
+              formatDateFr(c.datecons) || '—',
+              c.statut === 'terminee' ? 'Terminée' : 'Brouillon',
             ],
           },
           {
             title: 'Médecin',
-            lines: ['Ophtalmologiste', 'Cabinet Kahydara'],
+            lines: ['Ophtalmologiste', 'Cabinet'],
           },
         ]}
       />
 
-      <PrintLinesTable
-        headers={['Article', 'OD', 'OG']}
-        rows={[
-          {
-            cells: [
-              'Acuité VL (avec corr.)',
-              c.examen_od.vl_avec || '—',
-              c.examen_og.vl_avec || '—',
-            ],
-          },
-          {
-            cells: [
-              'Réfraction',
-              `Sph ${c.examen_od.sphere} / Cyl ${c.examen_od.cylindre} / ${c.examen_od.axe}°`,
-              `Sph ${c.examen_og.sphere} / Cyl ${c.examen_og.cylindre} / ${c.examen_og.axe}°`,
-            ],
-            description: [
-              c.examen_od.addition ? `OD Add ${c.examen_od.addition}` : '',
-              c.examen_og.addition ? `OG Add ${c.examen_og.addition}` : '',
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          },
-          {
-            cells: [
-              'PIO (mmHg)',
-              c.examen_od.pio || '—',
-              c.examen_og.pio || '—',
-            ],
-          },
-          {
-            cells: ['Conduite à tenir', c.conduite_a_tenir || '—', ''],
-          },
-        ]}
-      />
+      <div className="mb-5 grid grid-cols-2 gap-3">
+        <EyePrintBlock title="OD — Œil Droit" examen={c.examen_od} />
+        <EyePrintBlock title="OG — Œil Gauche" examen={c.examen_og} />
+      </div>
+
+      <section className="mb-6 overflow-hidden rounded border border-[#ccc]">
+        <h3 className="bg-[#1a4a5c] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+          Conclusion &amp; Suivi
+        </h3>
+        <div className="space-y-3 p-3 text-[12px] leading-snug text-[#222]">
+          <div>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+              Diagnostic
+            </p>
+            <p className="whitespace-pre-wrap font-medium">{val(c.diagnostic)}</p>
+          </div>
+          <div>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+              Prochain rendez-vous recommandé
+            </p>
+            <p>{prochainRdv}</p>
+          </div>
+          <div>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#888]">
+              Conduite à tenir (CAT)
+            </p>
+            <p className="whitespace-pre-wrap">{val(c.conduite_a_tenir)}</p>
+          </div>
+        </div>
+      </section>
 
       <PrintSignature />
     </PrintSheet>

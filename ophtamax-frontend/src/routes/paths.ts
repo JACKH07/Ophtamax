@@ -1,5 +1,11 @@
 export const PATHS = {
   login: '/login',
+  inscription: '/inscription',
+  platform: '/platform',
+  platformStats: '/platform/stats',
+  platformActivite: '/platform/activite',
+  platformParametres: '/platform/parametres',
+  societes: '/societes',
   dashboard: '/dashboard',
   patients: '/patients',
   agenda: '/agenda',

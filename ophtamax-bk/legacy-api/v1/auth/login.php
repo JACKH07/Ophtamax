@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
+api_platform_ensure($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     api_error('Méthode non autorisée', 405);

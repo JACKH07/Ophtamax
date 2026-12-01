@@ -65,6 +65,9 @@ function api_normalize_role(?string $idRole, ?string $fonction): string
 {
     $candidates = [strtoupper(trim((string) $idRole)), strtoupper(trim((string) $fonction))];
     $map = [
+        'SUPER_ADMIN' => 'SUPER_ADMIN',
+        'SUPERADMIN' => 'SUPER_ADMIN',
+        'SUPER ADMIN' => 'SUPER_ADMIN',
         'ADMIN' => 'ADMIN',
         'ADMINISTRATEUR' => 'ADMIN',
         'SEC' => 'SEC',
@@ -85,6 +88,7 @@ function api_normalize_role(?string $idRole, ?string $fonction): string
         }
     }
     foreach ($candidates as $c) {
+        if (str_contains($c, 'SUPER')) return 'SUPER_ADMIN';
         if (str_contains($c, 'ADMIN')) return 'ADMIN';
         if (str_contains($c, 'OPHT')) return 'OPHT';
         if (str_contains($c, 'SEC')) return 'SEC';
@@ -97,6 +101,12 @@ function api_normalize_role(?string $idRole, ?string $fonction): string
 function api_permissions_for_role(string $role): array
 {
     $all = [
+        'SUPER_ADMIN' => [
+            'platform.manage', 'societes.manage', 'users.manage', 'settings.manage',
+            'patients.create', 'patients.edit', 'patients.delete',
+            'consultations.write', 'ordonnance.print',
+            'facturation.write', 'caisse.access',
+        ],
         'ADMIN' => [
             'patients.create', 'patients.edit', 'patients.delete',
             'consultations.write', 'ordonnance.print',
@@ -115,9 +125,131 @@ function api_permissions_for_role(string $role): array
     return $all[$role] ?? [];
 }
 
+function api_column_exists(PDO $pdo, string $table, string $column): bool
+{
+    $stmt = $pdo->query("SHOW COLUMNS FROM {$table} LIKE " . $pdo->quote($column));
+    return (bool) $stmt->fetch();
+}
+
+function api_platform_ensure(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    if (!api_column_exists($pdo, 'users', 'id_societe')) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN id_societe BIGINT UNSIGNED NULL DEFAULT NULL');
+    }
+    if (!api_column_exists($pdo, 'societes', 'actif')) {
+        $pdo->exec('ALTER TABLE societes ADD COLUMN actif TINYINT(1) NOT NULL DEFAULT 1');
+    }
+    if (!api_column_exists($pdo, 'societes', 'nom')) {
+        $pdo->exec('ALTER TABLE societes ADD COLUMN nom VARCHAR(255) NULL');
+    }
+    if (!api_column_exists($pdo, 'societes', 'slogan')) {
+        $pdo->exec('ALTER TABLE societes ADD COLUMN slogan VARCHAR(255) NULL');
+    }
+    if (!api_column_exists($pdo, 'societes', 'contact')) {
+        $pdo->exec('ALTER TABLE societes ADD COLUMN contact VARCHAR(255) NULL');
+    }
+
+    $societeId = (int) $pdo->query('SELECT id FROM societes ORDER BY id ASC LIMIT 1')->fetchColumn();
+    if ($societeId <= 0) {
+        $now = date('Y-m-d H:i:s');
+        $stmt = $pdo->prepare(
+            'INSERT INTO societes (code, raison_sociale, nom, slogan, adresse, telephone, contact, devise, actif, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)'
+        );
+        $stmt->execute([
+            'KAHY01',
+            'KAHYDARA',
+            'KAHYDARA',
+            'Centre d\'Ophtalmologie',
+            '',
+            '',
+            '',
+            'XOF',
+            $now,
+            $now,
+        ]);
+        $societeId = (int) $pdo->lastInsertId();
+    }
+
+    // Lier les comptes cabinet existants à la première société
+    $pdo->prepare(
+        "UPDATE users SET id_societe = ? WHERE (id_societe IS NULL OR id_societe = 0)
+         AND UPPER(COALESCE(id_role, '')) <> 'SUPER_ADMIN'
+         AND LOWER(COALESCE(login_user, '')) <> 'superadmin'"
+    )->execute([$societeId]);
+
+    $hasSuper = $pdo->query(
+        "SELECT id FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
+    )->fetchColumn();
+    if (!$hasSuper) {
+        $now = date('Y-m-d H:i:s');
+        $id = api_new_id();
+        $hash = '889a3a791b3875cfae413574b53da4bb8a90d53e'; // sha1(superadmin)
+        $stmt = $pdo->prepare(
+            'INSERT INTO users (id, name, email, login_user, pswrd, password, nom, prenoms, id_role, fonction, id_societe, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
+        );
+        $stmt->execute([
+            $id,
+            'Super Admin',
+            'superadmin@ophtamax.local',
+            'superadmin',
+            $hash,
+            $hash,
+            'Super',
+            'Admin',
+            'SUPER_ADMIN',
+            'Super Administrateur',
+            $now,
+            $now,
+        ]);
+    }
+
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS platform_settings (
+            cle VARCHAR(100) NOT NULL PRIMARY KEY,
+            valeur TEXT NULL,
+            updated_at DATETIME NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+    $defaults = [
+        'platform_name' => 'Ophtamax',
+        'support_email' => 'support@ophtamax.local',
+        'inscription_ouverte' => '0',
+        'session_timeout_min' => '30',
+        'devise_defaut' => 'XOF',
+        'message_maintenance' => '',
+    ];
+    $nowSettings = date('Y-m-d H:i:s');
+    $ins = $pdo->prepare(
+        'INSERT IGNORE INTO platform_settings (cle, valeur, updated_at) VALUES (?, ?, ?)'
+    );
+    foreach ($defaults as $cle => $valeur) {
+        $ins->execute([$cle, $valeur, $nowSettings]);
+    }
+}
+
+function api_platform_settings_all(PDO $pdo): array
+{
+    api_platform_ensure($pdo);
+    $rows = $pdo->query('SELECT cle, valeur FROM platform_settings')->fetchAll(PDO::FETCH_ASSOC);
+    $out = [];
+    foreach ($rows as $row) {
+        $out[(string) $row['cle']] = (string) ($row['valeur'] ?? '');
+    }
+    return $out;
+}
+
 function api_user_payload(array $row): array
 {
     $role = api_normalize_role($row['id_role'] ?? null, $row['fonction'] ?? null);
+    $societeId = $row['id_societe'] ?? null;
     return [
         'id' => (string) ($row['id'] ?? ''),
         'nom' => (string) ($row['nom'] ?? ''),
@@ -126,6 +258,41 @@ function api_user_payload(array $row): array
         'email' => (string) ($row['email'] ?? ''),
         'id_role' => $role,
         'fonction' => (string) ($row['fonction'] ?? $row['id_role'] ?? ''),
+        'id_societe' => $societeId !== null && $societeId !== '' ? (string) $societeId : null,
+    ];
+}
+
+function api_require_super_admin(PDO $pdo): array
+{
+    $user = api_require_user($pdo);
+    $role = api_normalize_role($user['id_role'] ?? null, $user['fonction'] ?? null);
+    if ($role !== 'SUPER_ADMIN') {
+        api_error('Accès réservé au Super Administrateur', 403);
+    }
+    return $user;
+}
+
+function api_map_societe(array $row): array
+{
+    return [
+        'id' => (string) ($row['id'] ?? ''),
+        'code' => (string) ($row['code'] ?? ''),
+        'raison_sociale' => (string) ($row['raison_sociale'] ?? ''),
+        'nom' => (string) ($row['nom'] ?? $row['raison_sociale'] ?? ''),
+        'slogan' => (string) ($row['slogan'] ?? ''),
+        'sigle' => (string) ($row['sigle'] ?? ''),
+        'adresse' => (string) ($row['adresse'] ?? ''),
+        'ville' => (string) ($row['ville'] ?? ''),
+        'pays' => (string) ($row['pays'] ?? ''),
+        'telephone' => (string) ($row['telephone'] ?? ''),
+        'contact' => (string) ($row['contact'] ?? $row['telephone'] ?? ''),
+        'email' => (string) ($row['email'] ?? ''),
+        'site_web' => (string) ($row['site_web'] ?? ''),
+        'nom_dirigeant' => (string) ($row['nom_dirigeant'] ?? ''),
+        'devise' => (string) ($row['devise'] ?? 'XOF'),
+        'actif' => (int) ($row['actif'] ?? 1) === 1,
+        'created_at' => (string) ($row['created_at'] ?? ''),
+        'updated_at' => (string) ($row['updated_at'] ?? ''),
     ];
 }
 
@@ -174,6 +341,7 @@ function api_bearer_token(): ?string
 
 function api_require_user(PDO $pdo): array
 {
+    api_platform_ensure($pdo);
     $parsed = api_parse_token(api_bearer_token());
     if (!$parsed) {
         api_error('Non authentifié', 401);
@@ -183,6 +351,16 @@ function api_require_user(PDO $pdo): array
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$user) {
         api_error('Session invalide', 401);
+    }
+    return $user;
+}
+
+function api_require_permission(PDO $pdo, string $permission): array
+{
+    $user = api_require_user($pdo);
+    $role = api_normalize_role($user['id_role'] ?? null, $user['fonction'] ?? null);
+    if (!in_array($permission, api_permissions_for_role($role), true)) {
+        api_error('Accès refusé', 403);
     }
     return $user;
 }

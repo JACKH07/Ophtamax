@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
 import { USE_MOCK } from '@/api/endpoints'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/hooks/useAuth'
 import { loginSchema, type LoginFormData } from '@/features/auth/schemas/loginSchema'
 import { login } from '@/features/auth/services/authService'
 import { PATHS } from '@/routes/paths'
+import { homePathForRole } from '@/routes/rolePermissions'
 
 const LOGO_SRC = '/logo-kahydara.jpg'
 
@@ -40,7 +41,7 @@ export function LoginPage() {
         password: data.password,
       })
       setAuth(response.token, response.user, response.permissions)
-      navigate(PATHS.dashboard, { replace: true })
+      navigate(homePathForRole(response.user.id_role), { replace: true })
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -70,6 +71,13 @@ export function LoginPage() {
               <p className="mt-1">opht / opht · admin / admin · nkahydara / 12345</p>
             </div>
           )}
+
+          <p className="mb-6 w-full text-center text-body-sm text-on-surface-variant">
+            Nouveau cabinet ?{' '}
+            <Link to={PATHS.inscription} className="font-semibold text-primary hover:underline">
+              S&apos;inscrire
+            </Link>
+          </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="w-full space-y-6">
             <div className="flex w-full flex-col gap-1">
