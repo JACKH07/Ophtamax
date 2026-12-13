@@ -87,6 +87,20 @@ export async function updateConsultation(
   return data.data
 }
 
+export async function updateConsultationStatut(
+  id: string,
+  statut: 'brouillon' | 'terminee',
+): Promise<Consultation> {
+  if (USE_MOCK) {
+    return mockStore.consultations.update(id, { statut })
+  }
+  const { data } = await apiClient.patch<ApiResponse<Consultation>>(
+    ENDPOINTS.consultations.detail(id),
+    { statut },
+  )
+  return data.data
+}
+
 export async function deleteConsultation(id: string): Promise<void> {
   if (USE_MOCK) {
     mockStore.consultations.remove(id)

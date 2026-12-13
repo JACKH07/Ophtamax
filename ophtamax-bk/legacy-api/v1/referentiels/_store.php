@@ -7,6 +7,18 @@ function api_referentiel_ensure(PDO $pdo, string $table): void
         api_error('Référentiel inconnu', 500);
     }
 
+    if (!api_table_exists($pdo, $table)) {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS {$table} (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(32) NOT NULL DEFAULT '',
+                libelle VARCHAR(255) NOT NULL DEFAULT '',
+                created_at TIMESTAMP NULL,
+                updated_at TIMESTAMP NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    }
+
     $code = $pdo->query("SHOW COLUMNS FROM {$table} LIKE 'code'")->fetch();
     if (!$code) {
         $pdo->exec("ALTER TABLE {$table} ADD COLUMN code VARCHAR(32) NOT NULL DEFAULT ''");

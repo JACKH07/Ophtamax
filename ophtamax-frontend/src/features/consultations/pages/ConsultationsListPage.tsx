@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/common/StatusBadge'
 import {
   deleteConsultation,
   fetchConsultations,
+  updateConsultationStatut,
 } from '@/features/consultations/services/consultationService'
 import { usePermissions } from '@/hooks/usePermissions'
 import { PATHS } from '@/routes/paths'
@@ -18,11 +19,20 @@ export function ConsultationsListPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [etatFilter, setEtatFilter] = useState<'tous' | 'brouillon' | 'terminee'>('tous')
   const { data, isLoading } = useQuery({
     queryKey: ['consultations', search, page],
     queryFn: () => fetchConsultations(page, undefined, search),
   })
-  const consultations = data?.items ?? []
+  const consultations = (data?.items ?? []).filter((c) =>
+    etatFilter === 'tous' ? true : c.statut === etatFilter,
+  )
+
+  const statutMutation = useMutation({
+    mutationFn: ({ id, statut }: { id: string; statut: 'brouillon' | 'terminee' }) =>
+      updateConsultationStatut(id, statut),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['consultations'] }),
+  })
 
   const removeMutation = useMutation({
     mutationFn: deleteConsultation,
@@ -68,6 +78,21 @@ export function ConsultationsListPage() {
                 className="w-full rounded-lg border border-outline-variant bg-surface py-2 pl-10 pr-4 text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-label-sm text-on-surface-variant">État</label>
+            <select
+              value={etatFilter}
+              onChange={(e) => {
+                setEtatFilter(e.target.value as typeof etatFilter)
+                setPage(1)
+              }}
+              className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-md focus:border-primary focus:outline-none"
+            >
+              <option value="tous">Tous</option>
+              <option value="brouillon">Brouillon</option>
+              <option value="terminee">Terminée</option>
+            </select>
           </div>
         </div>
       </div>
@@ -130,10 +155,27 @@ export function ConsultationsListPage() {
                   </td>
                   <td className="px-4 py-3 text-body-sm">{c.diagnostic || '—'}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge
-                      label={c.statut === 'terminee' ? 'Terminée' : 'Brouillon'}
-                      variant={c.statut === 'terminee' ? 'success' : 'warning'}
-                    />
+                    {can('consultations.write') ? (
+                      <select
+                        value={c.statut}
+                        disabled={statutMutation.isPending}
+                        onChange={(e) =>
+                          statutMutation.mutate({
+                            id: c.id,
+                            statut: e.target.value as 'brouillon' | 'terminee',
+                          })
+                        }
+                        className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-label-sm"
+                      >
+                        <option value="brouillon">Brouillon</option>
+                        <option value="terminee">Terminée</option>
+                      </select>
+                    ) : (
+                      <StatusBadge
+                        label={c.statut === 'terminee' ? 'Terminée' : 'Brouillon'}
+                        variant={c.statut === 'terminee' ? 'success' : 'warning'}
+                      />
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">

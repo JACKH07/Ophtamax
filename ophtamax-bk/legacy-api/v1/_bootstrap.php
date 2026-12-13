@@ -16,6 +16,7 @@ if (!defined('OPHTAMAX_EMBEDDED')) {
 }
 
 require_once __DIR__ . '/_cnx.php';
+require_once __DIR__ . '/_schema.php';
 
 if (!defined('API_TOKEN_SECRET')) {
     define('API_TOKEN_SECRET', 'ophtamax_api_secret_2024_doch');
@@ -127,6 +128,9 @@ function api_permissions_for_role(string $role): array
 
 function api_column_exists(PDO $pdo, string $table, string $column): bool
 {
+    if (!api_table_exists($pdo, $table)) {
+        return false;
+    }
     $stmt = $pdo->query("SHOW COLUMNS FROM {$table} LIKE " . $pdo->quote($column));
     return (bool) $stmt->fetch();
 }
@@ -139,8 +143,10 @@ function api_platform_ensure(PDO $pdo): void
     }
     $done = true;
 
+    api_app_schema_ensure($pdo);
+
     if (!api_column_exists($pdo, 'users', 'id_societe')) {
-        $pdo->exec('ALTER TABLE users ADD COLUMN id_societe BIGINT UNSIGNED NULL DEFAULT NULL');
+        $pdo->exec('ALTER TABLE users ADD COLUMN id_societe VARCHAR(255) NULL DEFAULT NULL');
     }
     if (!api_column_exists($pdo, 'societes', 'actif')) {
         $pdo->exec('ALTER TABLE societes ADD COLUMN actif TINYINT(1) NOT NULL DEFAULT 1');
@@ -155,8 +161,8 @@ function api_platform_ensure(PDO $pdo): void
         $pdo->exec('ALTER TABLE societes ADD COLUMN contact VARCHAR(255) NULL');
     }
 
-    $societeId = (int) $pdo->query('SELECT id FROM societes ORDER BY id ASC LIMIT 1')->fetchColumn();
-    if ($societeId <= 0) {
+    $societeId = $pdo->query('SELECT id FROM societes ORDER BY id ASC LIMIT 1')->fetchColumn();
+    if (!$societeId) {
         $now = date('Y-m-d H:i:s');
         $stmt = $pdo->prepare(
             'INSERT INTO societes (code, raison_sociale, nom, slogan, adresse, telephone, contact, devise, actif, created_at, updated_at)
@@ -174,7 +180,7 @@ function api_platform_ensure(PDO $pdo): void
             $now,
             $now,
         ]);
-        $societeId = (int) $pdo->lastInsertId();
+        $societeId = $pdo->lastInsertId();
     }
 
     // Lier les comptes cabinet existants à la première société
@@ -386,9 +392,7 @@ function api_empty_oeil(): array
 
 function api_consultation_has_column(PDO $pdo, string $column): bool
 {
-    $stmt = $pdo->query('SHOW COLUMNS FROM t_consultations LIKE ' . $pdo->quote($column));
-
-    return (bool) $stmt->fetch();
+    return api_column_exists($pdo, 't_consultations', $column);
 }
 
 function api_consultation_ensure(PDO $pdo): void
@@ -398,6 +402,8 @@ function api_consultation_ensure(PDO $pdo): void
         return;
     }
     $done = true;
+
+    api_app_schema_ensure($pdo);
 
     if (!api_consultation_has_column($pdo, 'uid')) {
         $pdo->exec('ALTER TABLE t_consultations ADD COLUMN uid VARCHAR(64) NULL');
@@ -418,24 +424,28 @@ function api_consultation_ensure(PDO $pdo): void
         $pdo->exec('ALTER TABLE t_consultations ADD COLUMN details_json LONGTEXT NULL');
     }
 
-    $pdo->exec(
-        'ALTER TABLE t_consultations
-            MODIFY idpatients VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY vl_Sans_corr VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY vl_avec_corr VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY vp_Sans_corr VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY vp_avec_corr VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY sphere VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY cylindre VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY axe0 VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY pio_mmhg VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY addition VARCHAR(255) NOT NULL DEFAULT "",
-            MODIFY segment_anterieur TEXT NULL,
-            MODIFY fond_oeil TEXT NULL,
-            MODIFY diagnostic TEXT NULL,
-            MODIFY prochain_rdv DATE NULL,
-            MODIFY cat TEXT NULL'
-    );
+    try {
+        $pdo->exec(
+            'ALTER TABLE t_consultations
+                MODIFY idpatients VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY vl_Sans_corr VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY vl_avec_corr VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY vp_Sans_corr VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY vp_avec_corr VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY sphere VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY cylindre VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY axe0 VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY pio_mmhg VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY addition VARCHAR(255) NOT NULL DEFAULT "",
+                MODIFY segment_anterieur TEXT NULL,
+                MODIFY fond_oeil TEXT NULL,
+                MODIFY diagnostic TEXT NULL,
+                MODIFY prochain_rdv DATE NULL,
+                MODIFY cat TEXT NULL'
+        );
+    } catch (Throwable $e) {
+        // schéma déjà compatible
+    }
 
     try {
         $pdo->exec('CREATE UNIQUE INDEX t_consultations_uid_unique ON t_consultations (uid)');
@@ -535,7 +545,7 @@ function api_patient_label(PDO $pdo, string $id): string
         return '';
     }
 
-    return trim(((string) ($row['nom'] ?? '')) . ' ' . ((string) ($row['prenoms'] ?? '')));
+    return trim(((string) ($row['nom'] ?? '')) . ' ' . ((string) ($row['prenoms'] ?? $row['prenom'] ?? '')));
 }
 
 function api_user_label(PDO $pdo, string $id): string

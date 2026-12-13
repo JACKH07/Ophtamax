@@ -46,7 +46,7 @@ if ($method === 'GET' && !$id) {
       ) AS derniere_visite
       FROM t_patients p
       WHERE {$sqlWhere}
-      ORDER BY p.nom ASC, p.prenoms ASC
+      ORDER BY UPPER(TRIM(p.nom)) ASC, UPPER(TRIM(p.prenoms)) ASC
       LIMIT {$perPage} OFFSET {$offset}";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

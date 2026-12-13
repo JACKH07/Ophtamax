@@ -3,6 +3,7 @@ import { ENDPOINTS, USE_MOCK } from '@/api/endpoints'
 import { mockStore } from '@/api/mock/dataStore'
 import type { ApiResponse } from '@/api/types/auth'
 import type { Patient, PatientFormData } from '@/api/types/entities'
+import { comparePatientName } from '@/utils/patient'
 import { PAGE_SIZE, pageFromResponse, slicePage, type PageResult } from '@/utils/pagination'
 
 export async function fetchPatients(search?: string): Promise<Patient[]> {
@@ -17,7 +18,7 @@ export async function fetchPatients(search?: string): Promise<Patient[]> {
           p.contact.includes(q),
       )
     }
-    return list
+    return [...list].sort(comparePatientName)
   }
 
   const { data } = await apiClient.get<ApiResponse<Patient[]>>(ENDPOINTS.patients.list, {
@@ -42,7 +43,7 @@ export async function fetchPatientsPage(
           p.contact.includes(q),
       )
     }
-    return slicePage(list, page, perPage)
+    return slicePage([...list].sort(comparePatientName), page, perPage)
   }
 
   const { data } = await apiClient.get<ApiResponse<Patient[]>>(ENDPOINTS.patients.list, {

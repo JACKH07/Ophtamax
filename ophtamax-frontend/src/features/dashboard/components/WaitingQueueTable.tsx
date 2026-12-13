@@ -1,7 +1,10 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { WaitingQueueItem } from '@/api/types/dashboard'
+import type { StatutFileAttente, StatutRdv } from '@/api/types/entities'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
+import { updateFileAttenteStatut, updateRdvStatut } from '@/features/agenda/services/agendaService'
 import { PATHS } from '@/routes/paths'
 import { formatDateTimeFr } from '@/utils/date'
 
@@ -32,6 +35,14 @@ const STATUT_RDV_LABELS: Record<string, string> = {
   absent: 'Absent',
 }
 
+const ETATS_RDV: StatutRdv[] = [
+  'planifie',
+  'en_attente',
+  'en_consultation',
+  'termine',
+  'absent',
+]
+
 function getInitials(name: string): string {
   return name
     .split(' ')
@@ -46,9 +57,25 @@ interface WaitingQueueTableProps {
 }
 
 export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
+  const queryClient = useQueryClient()
   const [selected, setSelected] = useState<WaitingQueueItem | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+
+  const statutMutation = useMutation({
+    mutationFn: ({ item, statut }: { item: WaitingQueueItem; statut: StatutRdv }) => {
+      if (item.source === 'file') {
+        return updateFileAttenteStatut(item.id, statut as StatutFileAttente)
+      }
+      return updateRdvStatut(item.id, statut)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'waiting-queue'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'summary'] })
+      queryClient.invalidateQueries({ queryKey: ['file-attente'] })
+      queryClient.invalidateQueries({ queryKey: ['agenda'] })
+    },
+  })
 
   useEffect(() => {
     if (!menuId) return
@@ -169,6 +196,29 @@ export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
                             <MaterialIcon name="event" className="text-[18px] text-primary" />
                             Voir le rendez-vous
                           </button>
+                          {item.source !== undefined && item.source !== 'consultation' && (
+                            <div className="border-t border-outline-variant py-1">
+                              <p className="px-3 py-1 text-label-sm text-secondary">Changer l&apos;état</p>
+                              {ETATS_RDV.map((etat) => (
+                                <button
+                                  key={etat}
+                                  type="button"
+                                  disabled={statutMutation.isPending || item.statut_rdv === etat}
+                                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-body-sm text-on-surface hover:bg-surface-container disabled:opacity-50"
+                                  onClick={() => {
+                                    statutMutation.mutate({ item, statut: etat })
+                                    setMenuId(null)
+                                  }}
+                                >
+                                  <MaterialIcon
+                                    name={item.statut_rdv === etat ? 'check' : 'radio_button_unchecked'}
+                                    className="text-[16px] text-primary"
+                                  />
+                                  {STATUT_RDV_LABELS[etat]}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           {item.patient_id ? (
                             <Link
                               to={`${PATHS.patients}/${item.patient_id}`}

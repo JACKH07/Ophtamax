@@ -9,6 +9,7 @@ import { deletePatient, fetchPatientsPage } from '@/features/patients/services/p
 import { usePermissions } from '@/hooks/usePermissions'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr } from '@/utils/date'
+import { formatPatientName } from '@/utils/patient'
 
 function initials(nom: string, prenom: string) {
   return `${prenom[0] ?? ''}${nom[0] ?? ''}`.toUpperCase() || '?'
@@ -73,7 +74,7 @@ export function PatientsListPage() {
         <table className="w-full border-collapse text-left">
           <thead className="border-b border-outline-variant bg-surface-container-low">
             <tr>
-              {['Nom complet', 'Date de naissance', 'Contact', 'Assurance', 'Dernière visite', 'Actions'].map((h) => (
+              {['Nom Prénom', 'Date de naissance', 'Contact', 'Assurance', 'Dernière visite', 'Actions'].map((h) => (
                 <th key={h} className={`px-4 py-3 text-label-md font-medium text-on-surface-variant ${h === 'Actions' ? 'text-right' : ''}`}>
                   {h}
                 </th>
@@ -95,7 +96,7 @@ export function PatientsListPage() {
                       </div>
                       <div>
                         <p className="font-medium text-on-surface">
-                          {`${p.prenom} ${p.nom}`.trim() || `Patient ${p.id}`}
+                          {formatPatientName(p.nom, p.prenom, `Patient ${p.id}`)}
                         </p>
                         <p className="text-label-sm text-secondary">{p.sexe === 'M' ? 'Homme' : 'Femme'}</p>
                       </div>
@@ -135,7 +136,7 @@ export function PatientsListPage() {
                           title="Supprimer"
                           disabled={removeMutation.isPending}
                           onClick={() => {
-                            const label = `${p.prenom} ${p.nom}`.trim() || p.id
+                            const label = formatPatientName(p.nom, p.prenom, p.id)
                             if (window.confirm(`Supprimer le patient « ${label} » ?`)) {
                               removeMutation.mutate(p.id)
                             }

@@ -8,6 +8,7 @@ import { fetchPatient } from '@/features/patients/services/patientService'
 import { usePermissions } from '@/hooks/usePermissions'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr } from '@/utils/date'
+import { formatPatientName } from '@/utils/patient'
 
 export function PatientDetailPage() {
   const { id } = useParams()
@@ -34,7 +35,7 @@ export function PatientDetailPage() {
   return (
     <div className="flex flex-col gap-stack-lg">
       <PageHeader
-        title={`${patient.prenom} ${patient.nom}`}
+        title={formatPatientName(patient.nom, patient.prenom)}
         subtitle={`${age} ans · ${patient.sexe === 'M' ? 'Homme' : 'Femme'} · ${patient.contact}`}
         actions={
           <div className="flex gap-2">

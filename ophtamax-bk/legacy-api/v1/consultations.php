@@ -109,6 +109,36 @@ if ($method === 'POST' && !$id) {
     api_json(api_map_consultation($stmt->fetch(PDO::FETCH_ASSOC)), 201, 'Consultation créée');
 }
 
+if ($method === 'PATCH' && $id) {
+    $body = api_body();
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? LIMIT 1');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        api_error('Consultation introuvable', 404);
+    }
+    $details = [];
+    if (!empty($row['details_json'])) {
+        $decoded = json_decode((string) $row['details_json'], true);
+        if (is_array($decoded)) {
+            $details = $decoded;
+        }
+    }
+    if (isset($body['statut'])) {
+        $statut = (string) $body['statut'];
+        if (!in_array($statut, ['brouillon', 'terminee'], true)) {
+            api_error('Statut invalide', 422);
+        }
+        $details['statut'] = $statut;
+    }
+    $json = json_encode($details, JSON_UNESCAPED_UNICODE);
+    $upd = $pdo->prepare('UPDATE t_consultations SET details_json=?, updated_at=? WHERE uid=?');
+    $upd->execute([$json, date('Y-m-d H:i:s'), $id]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ?');
+    $stmt->execute([$id]);
+    api_json(api_map_consultation($stmt->fetch(PDO::FETCH_ASSOC)), 200, 'État mis à jour');
+}
+
 if ($method === 'PUT' && $id) {
     $body = api_body();
     $stmt = $pdo->prepare('SELECT uid FROM t_consultations WHERE uid = ?');

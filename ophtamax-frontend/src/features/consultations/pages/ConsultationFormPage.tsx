@@ -104,7 +104,7 @@ export function ConsultationFormPage() {
 
   const resolvedPatientName = () => {
     if (selectedPatient) {
-      return `${selectedPatient.prenom} ${selectedPatient.nom}`.trim()
+      return `${selectedPatient.nom} ${selectedPatient.prenom}`.trim()
     }
     return patientQuery.trim()
   }
