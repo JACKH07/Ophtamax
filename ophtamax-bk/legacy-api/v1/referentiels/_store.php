@@ -73,6 +73,15 @@ function api_referentiel_handle(PDO $pdo, string $table): void
     $method = $_SERVER['REQUEST_METHOD'];
     $id = api_route_id();
 
+    if ($method !== 'GET') {
+        // Référentiels communs à toute la plateforme : écriture limitée aux rôles qui les gèrent
+        $actor = api_require_user($pdo);
+        $role = api_normalize_role($actor['id_role'] ?? null, $actor['fonction'] ?? null);
+        if (!in_array($role, ['SUPER_ADMIN', 'ADMIN', 'OPHT', 'ASS'], true)) {
+            api_error('Accès refusé', 403);
+        }
+    }
+
     if ($method === 'GET' && !$id) {
         $rows = $pdo->query("SELECT id, code, libelle FROM {$table} WHERE libelle <> '' ORDER BY libelle")->fetchAll(PDO::FETCH_ASSOC);
         api_json(array_map('api_referentiel_map', $rows));

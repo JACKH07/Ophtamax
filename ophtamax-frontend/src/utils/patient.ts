@@ -9,10 +9,11 @@ export function formatPatientName(
 }
 
 export function comparePatientName(
-  a: { nom: string; prenom: string },
-  b: { nom: string; prenom: string },
+  a: { nom?: string | null; prenom?: string | null },
+  b: { nom?: string | null; prenom?: string | null },
 ): number {
-  const byNom = a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' })
+  const opts = { sensitivity: 'base' } as const
+  const byNom = (a.nom ?? '').trim().localeCompare((b.nom ?? '').trim(), 'fr', opts)
   if (byNom !== 0) return byNom
-  return a.prenom.localeCompare(b.prenom, 'fr', { sensitivity: 'base' })
+  return (a.prenom ?? '').trim().localeCompare((b.prenom ?? '').trim(), 'fr', opts)
 }

@@ -1,16 +1,17 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
 require_once __DIR__ . '/../_docs.php';
-api_require_user($pdo);
+api_require_cabinet($pdo);
+$tenant = api_tenant();
 api_consultation_ensure($pdo);
 api_docs_ensure($pdo);
 
 $date = $_GET['date'] ?? date('Y-m-d');
 $rdv = $pdo->prepare(
     "SELECT * FROM t_agendas
-     WHERE kind = 'rdv' AND event_at >= ? ORDER BY event_at ASC LIMIT 10"
+     WHERE kind = 'rdv' AND id_societe = ? AND event_at >= ? ORDER BY event_at ASC LIMIT 10"
 );
-$rdv->execute([substr((string) $date, 0, 10) . ' 00:00:00']);
+$rdv->execute([$tenant, substr((string) $date, 0, 10) . ' 00:00:00']);
 $rdvRows = $rdv->fetchAll(PDO::FETCH_ASSOC);
 if ($rdvRows) {
     $items = [];
@@ -33,10 +34,10 @@ if ($rdvRows) {
 $stmt = $pdo->prepare(
     "SELECT uid, nom_prenoms_pat, datecons, diagnostic
      FROM t_consultations
-     WHERE DATE(datecons) >= ? AND uid IS NOT NULL AND uid <> ''
+     WHERE id_societe = ? AND DATE(datecons) >= ? AND uid IS NOT NULL AND uid <> ''
      ORDER BY datecons ASC LIMIT 10"
 );
-$stmt->execute([$date]);
+$stmt->execute([$tenant, substr((string) $date, 0, 10)]);
 
 $items = [];
 foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {

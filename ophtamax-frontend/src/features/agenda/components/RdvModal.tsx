@@ -13,6 +13,8 @@ import { fetchPatients } from '@/features/patients/services/patientService'
 import { fetchUsers } from '@/features/utilisateurs/services/userService'
 import { formatDateFr } from '@/utils/date'
 import type { RendezVous } from '@/api/types/entities'
+import { formatPatientName } from '@/utils/patient'
+import { ORDRE_RDV, STATUTS_RDV } from '@/utils/statuts'
 
 const DEFAULT_DUREE_MIN = 30
 
@@ -193,7 +195,7 @@ export function RdvModal({ rdv, defaultDate, onClose }: RdvModalProps) {
               <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-outline-variant bg-surface-container-lowest shadow-md">
                 {patientsLoading && <li className="px-3 py-2 text-body-sm text-secondary">Recherche…</li>}
                 {patientMatches.map((p) => {
-                  const label = `${p.nom} ${p.prenom}`.trim() || `Patient ${p.id}`
+                  const label = formatPatientName(p.nom, p.prenom, `Patient ${p.id}`)
                   return (
                     <li key={p.id}>
                       <button
@@ -267,11 +269,11 @@ export function RdvModal({ rdv, defaultDate, onClose }: RdvModalProps) {
                 {...register('statut')}
                 className="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
-                <option value="planifie">Planifié</option>
-                <option value="en_attente">En attente</option>
-                <option value="en_consultation">En consultation</option>
-                <option value="termine">Terminé</option>
-                <option value="absent">Absent</option>
+                {ORDRE_RDV.map((statut) => (
+                  <option key={statut} value={statut}>
+                    {STATUTS_RDV[statut].label}
+                  </option>
+                ))}
               </select>
             </div>
           )}

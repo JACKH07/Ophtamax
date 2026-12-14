@@ -1,40 +1,42 @@
 <?php
 require_once __DIR__ . '/_bootstrap.php';
-api_require_user($pdo);
+require_once __DIR__ . '/_factures.php';
+api_require_cabinet($pdo, ['ADMIN', 'OPHT', 'COMPTA', 'ASS']);
+api_consultation_ensure($pdo);
+api_facture_ensure($pdo);
+$tenant = api_tenant();
 
 $monthStart = date('Y-m-01');
-$caMois = 0.0;
-if ($pdo->query("SHOW TABLES LIKE 't_factures'")->fetch()) {
-    $ca = $pdo->prepare("SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE statut = 'payee' AND date_fact >= ?");
-    $ca->execute([$monthStart]);
-    $caMois = (float) $ca->fetchColumn();
-}
-api_consultation_ensure($pdo);
 
-$consultationsMois = (int) $pdo->query(
-    "SELECT COUNT(*) FROM t_consultations WHERE DATE(datecons) >= '{$monthStart}' AND uid IS NOT NULL AND uid <> ''"
-)->fetchColumn();
-$nouveaux = (int) $pdo->query(
-    "SELECT COUNT(DISTINCT idpatients) FROM t_consultations WHERE DATE(datecons) >= '{$monthStart}' AND uid IS NOT NULL AND uid <> ''"
-)->fetchColumn();
+$ca = $pdo->prepare(
+    "SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE id_societe = ? AND statut = 'payee' AND date_fact >= ?"
+);
+$ca->execute([$tenant, $monthStart]);
+$caMois = (float) $ca->fetchColumn();
 
-$diagRows = $pdo->query(
-    "SELECT LEFT(diagnostic, 40) AS label, COUNT(*) AS total
-     FROM t_consultations
-     WHERE diagnostic IS NOT NULL AND diagnostic != '' AND DATE(datecons) >= '{$monthStart}' AND uid IS NOT NULL AND uid <> ''
-     GROUP BY LEFT(diagnostic, 40)
-     ORDER BY total DESC LIMIT 5"
-)->fetchAll(PDO::FETCH_ASSOC);
+$stmt = $pdo->prepare(
+    "SELECT COUNT(*) FROM t_consultations WHERE id_societe = ? AND DATE(datecons) >= ? AND uid IS NOT NULL AND uid <> ''"
+);
+$stmt->execute([$tenant, $monthStart]);
+$consultationsMois = (int) $stmt->fetchColumn();
+
+$stmt = $pdo->prepare(
+    "SELECT COUNT(DISTINCT idpatients) FROM t_consultations WHERE id_societe = ? AND DATE(datecons) >= ? AND uid IS NOT NULL AND uid <> ''"
+);
+$stmt->execute([$tenant, $monthStart]);
+$nouveaux = (int) $stmt->fetchColumn();
+
+$diagRows = api_top_diagnostics($pdo, $tenant, $monthStart);
 $sum = max(1, array_sum(array_column($diagRows, 'total')));
 
 $parMois = [];
+$stmt = $pdo->prepare(
+    "SELECT COUNT(*) FROM t_consultations WHERE id_societe = ? AND DATE(datecons) BETWEEN ? AND ? AND uid IS NOT NULL AND uid <> ''"
+);
 for ($i = 5; $i >= 0; $i--) {
     $start = date('Y-m-01', strtotime("-{$i} months"));
     $end = date('Y-m-t', strtotime("-{$i} months"));
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) FROM t_consultations WHERE DATE(datecons) BETWEEN ? AND ? AND uid IS NOT NULL AND uid <> ''"
-    );
-    $stmt->execute([$start, $end]);
+    $stmt->execute([$tenant, $start, $end]);
     $parMois[] = ['mois' => date('M', strtotime($start)), 'value' => (int) $stmt->fetchColumn()];
 }
 

@@ -65,6 +65,9 @@ function api_facture_ensure(PDO $pdo): void
     } catch (Throwable $e) {
         // ignore si déjà compatible
     }
+
+    api_tenant_column_ensure($pdo, 't_factures');
+    api_tenant_backfill($pdo);
 }
 
 function api_facture_lignes(PDO $pdo, string $factureId): array
@@ -114,5 +117,5 @@ function api_facture_select_sql(): string
 {
     return 'SELECT f.*, TRIM(CONCAT(COALESCE(p.nom, ""), " ", COALESCE(p.prenoms, ""))) AS patient_name
             FROM t_factures f
-            LEFT JOIN t_patients p ON p.id = f.idpatients';
+            LEFT JOIN t_patients p ON p.id = f.idpatients AND p.id_societe = f.id_societe';
 }

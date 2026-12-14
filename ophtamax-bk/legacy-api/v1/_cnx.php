@@ -22,8 +22,8 @@ try {
     $payload = [
         'message' => 'Base de données indisponible. Vérifiez que MySQL est démarré.',
         'data' => null,
-        'detail' => $e->getMessage(),
     ];
+    error_log('[ophtamax] PDO: ' . $e->getMessage());
     if (defined('OPHTAMAX_EMBEDDED') && OPHTAMAX_EMBEDDED && class_exists(\App\Support\ApiExitException::class)) {
         throw new \App\Support\ApiExitException($payload, 503);
     }

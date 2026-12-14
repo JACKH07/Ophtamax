@@ -1,13 +1,18 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import type { ExamenOeil } from '@/api/types/entities'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
 import { PageHeader } from '@/components/common/PageHeader'
 import { StatusBadge } from '@/components/common/StatusBadge'
-import { fetchConsultation } from '@/features/consultations/services/consultationService'
+import { getErrorMessage } from '@/api/client'
+import {
+  fetchConsultation,
+  updateConsultationStatut,
+} from '@/features/consultations/services/consultationService'
 import { usePermissions } from '@/hooks/usePermissions'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr, formatDateTimeFr } from '@/utils/date'
+import { STATUTS_CONSULTATION, etat, type StatutConsultation } from '@/utils/statuts'
 
 function EyeSummary({ label, examen }: { label: string; examen: ExamenOeil }) {
   return (
@@ -46,6 +51,14 @@ export function ConsultationDetailPage() {
     queryKey: ['consultation', id],
     queryFn: () => fetchConsultation(id!),
     enabled: Boolean(id),
+  })
+  const queryClient = useQueryClient()
+  const statutMutation = useMutation({
+    mutationFn: (statut: StatutConsultation) => updateConsultationStatut(id!, statut),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['consultation', id], updated)
+      queryClient.invalidateQueries({ queryKey: ['consultations'] })
+    },
   })
 
   if (isLoading || !c) {
@@ -92,10 +105,34 @@ export function ConsultationDetailPage() {
         }
       />
 
-      <StatusBadge
-        label={c.statut === 'terminee' ? 'Terminée' : 'Brouillon'}
-        variant={c.statut === 'terminee' ? 'success' : 'warning'}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusBadge
+          label={etat(STATUTS_CONSULTATION, c.statut).label}
+          variant={etat(STATUTS_CONSULTATION, c.statut).variant}
+        />
+        {can('consultations.write') && (
+          <button
+            type="button"
+            disabled={statutMutation.isPending}
+            onClick={() => {
+              const next: StatutConsultation = c.statut === 'terminee' ? 'brouillon' : 'terminee'
+              if (next === 'brouillon' && !window.confirm('Rouvrir cette consultation en brouillon ?')) return
+              statutMutation.mutate(next)
+            }}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-label-sm disabled:opacity-50 ${
+              c.statut === 'terminee'
+                ? 'border border-outline-variant text-secondary hover:bg-surface-container-low'
+                : 'bg-success text-on-success hover:bg-success/90'
+            }`}
+          >
+            <MaterialIcon name={c.statut === 'terminee' ? 'undo' : 'task_alt'} className="text-[16px]" />
+            {c.statut === 'terminee' ? 'Rouvrir (brouillon)' : 'Marquer terminée'}
+          </button>
+        )}
+        {statutMutation.isError && (
+          <span className="text-label-sm text-error">{getErrorMessage(statutMutation.error)}</span>
+        )}
+      </div>
 
       <div className="grid gap-gutter md:grid-cols-2">
         <EyeSummary label="OD — Œil Droit" examen={c.examen_od} />

@@ -1,45 +1,53 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
 require_once __DIR__ . '/../_docs.php';
-api_require_user($pdo);
+require_once __DIR__ . '/../_factures.php';
+api_require_cabinet($pdo);
 api_consultation_ensure($pdo);
 api_docs_ensure($pdo);
+api_facture_ensure($pdo);
+$tenant = api_tenant();
 
 $today = date('Y-m-d');
 $weekAgo = date('Y-m-d', strtotime('-7 days'));
 
-$consultationsToday = (int) $pdo->query(
-    "SELECT COUNT(*) FROM t_consultations WHERE DATE(datecons) = '{$today}' AND uid IS NOT NULL AND uid <> ''"
-)->fetchColumn();
+$stmt = $pdo->prepare(
+    "SELECT COUNT(*) FROM t_consultations
+     WHERE id_societe = ? AND DATE(datecons) = ? AND uid IS NOT NULL AND uid <> ''"
+);
+$stmt->execute([$tenant, $today]);
+$consultationsToday = (int) $stmt->fetchColumn();
 
-$patientsTotal = (int) $pdo->query('SELECT COUNT(*) FROM t_patients')->fetchColumn();
+$stmt = $pdo->prepare('SELECT COUNT(*) FROM t_patients WHERE id_societe = ?');
+$stmt->execute([$tenant]);
+$patientsTotal = (int) $stmt->fetchColumn();
 
-$newFromConsult = (int) $pdo->query(
+$stmt = $pdo->prepare(
     "SELECT COUNT(DISTINCT idpatients) FROM t_consultations
-     WHERE DATE(datecons) >= '{$weekAgo}' AND uid IS NOT NULL AND uid <> ''"
-)->fetchColumn();
+     WHERE id_societe = ? AND DATE(datecons) >= ? AND uid IS NOT NULL AND uid <> ''"
+);
+$stmt->execute([$tenant, $weekAgo]);
+$newFromConsult = (int) $stmt->fetchColumn();
 
 $planned = $pdo->prepare(
     "SELECT COUNT(*) FROM t_agendas
-     WHERE kind = 'rdv' AND DATE(event_at) = ?
+     WHERE id_societe = ? AND kind = 'rdv' AND DATE(event_at) = ?
        AND statut IN ('planifie', 'en_attente')"
 );
-$planned->execute([$today]);
+$planned->execute([$tenant, $today]);
 
 $waiting = $pdo->prepare(
     "SELECT COUNT(*) FROM t_agendas
-     WHERE kind = 'file' AND DATE(event_at) = ?
+     WHERE id_societe = ? AND kind = 'file' AND DATE(event_at) = ?
        AND statut = 'en_attente'"
 );
-$waiting->execute([$today]);
+$waiting->execute([$tenant, $today]);
 
-$revenue = 0.0;
-$factureTable = $pdo->query("SHOW TABLES LIKE 't_factures'")->fetch();
-if ($factureTable) {
-    $sum = $pdo->prepare("SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE statut = 'payee' AND date_fact = ?");
-    $sum->execute([$today]);
-    $revenue = (float) $sum->fetchColumn();
-}
+$sum = $pdo->prepare(
+    "SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE id_societe = ? AND statut = 'payee' AND date_fact = ?"
+);
+$sum->execute([$tenant, $today]);
+$revenue = (float) $sum->fetchColumn();
 
 api_json([
     'consultations_today' => $consultationsToday,

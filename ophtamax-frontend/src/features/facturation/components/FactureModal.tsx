@@ -8,6 +8,7 @@ import { MaterialIcon } from '@/components/common/MaterialIcon'
 import { createFacture } from '@/features/facturation/services/facturationService'
 import { fetchPatients } from '@/features/patients/services/patientService'
 import { formatDateFr } from '@/utils/date'
+import { formatPatientName } from '@/utils/patient'
 
 const ligneSchema = z.object({
   libelle: z.string().min(1, 'Libellé obligatoire'),
@@ -134,7 +135,7 @@ export function FactureModal({ onClose }: FactureModalProps) {
                   <li className="px-3 py-2 text-body-sm text-secondary">Aucun patient trouvé</li>
                 )}
                 {patientMatches.map((p) => {
-                  const label = `${p.nom} ${p.prenom}`.trim() || `Patient ${p.id}`
+                  const label = formatPatientName(p.nom, p.prenom, `Patient ${p.id}`)
                   return (
                     <li key={p.id}>
                       <button

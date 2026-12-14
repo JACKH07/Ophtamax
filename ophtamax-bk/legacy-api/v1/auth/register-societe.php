@@ -43,8 +43,8 @@ if (!preg_match('/^[A-Z0-9_-]{3,20}$/', $code)) {
 if ($adminNom === '' || $adminPrenoms === '' || $adminLogin === '' || $adminPassword === '') {
     api_error('Compte administrateur incomplet (nom, prénoms, identifiant, mot de passe)', 422);
 }
-if (strlen($adminPassword) < 6) {
-    api_error('Le mot de passe doit contenir au moins 6 caractères', 422);
+if (strlen($adminPassword) < 8) {
+    api_error('Le mot de passe doit contenir au moins 8 caractères', 422);
 }
 if ($adminEmail !== '' && !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
     api_error('E-mail administrateur invalide', 422);
@@ -65,7 +65,7 @@ if ($checkLogin->fetch()) {
 }
 
 $now = date('Y-m-d H:i:s');
-$hash = sha1($adminPassword);
+$hash = api_hash_password($adminPassword);
 $userId = api_new_id();
 
 try {
@@ -122,7 +122,8 @@ try {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    api_error('Inscription impossible : ' . $e->getMessage(), 500);
+    error_log('[ophtamax] inscription: ' . $e->getMessage());
+    api_error('Inscription impossible, réessayez plus tard', 500);
 }
 
 $stmt = $pdo->prepare('SELECT * FROM societes WHERE id = ?');

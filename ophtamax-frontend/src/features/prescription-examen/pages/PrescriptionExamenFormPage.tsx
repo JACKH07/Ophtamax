@@ -12,6 +12,7 @@ import {
 } from '@/features/prescription-examen/services/prescriptionExamenService'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr } from '@/utils/date'
+import { formatPatientName } from '@/utils/patient'
 
 const inputClass =
   'w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
@@ -162,7 +163,7 @@ export function PrescriptionExamenFormPage() {
                 <li className="px-3 py-2 text-body-md text-secondary">Recherche…</li>
               )}
               {patientMatches.map((p) => {
-                const label = `${p.nom} ${p.prenom}`.trim() || `Patient ${p.id}`
+                const label = formatPatientName(p.nom, p.prenom, `Patient ${p.id}`)
                 return (
                   <li key={p.id}>
                     <button

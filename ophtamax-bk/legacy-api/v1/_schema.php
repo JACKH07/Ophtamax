@@ -218,7 +218,7 @@ function api_legacy_dump_sync(PDO $pdo): void
         $pdo->exec(
             "INSERT INTO t_patients (id, nom, prenoms, sexe, datenaissance, profession, contact, assurance, antecedents, created_at, updated_at)
              SELECT p.id, p.nom, p.prenom, p.sexe,
-                    NULLIF(p.date_nais, '0000-00-00'),
+                    CASE WHEN CAST(p.date_nais AS CHAR) LIKE '0000%' THEN NULL ELSE p.date_nais END,
                     COALESCE(p.profession, ''), COALESCE(p.contact, ''),
                     COALESCE(p.assurance, ''), COALESCE(p.antecedents, ''),
                     '{$now}', '{$now}'
@@ -240,7 +240,9 @@ function api_legacy_dump_sync(PDO $pdo): void
         $pdo->exec(
             "INSERT INTO t_consultations
                 (uid, idpatients, nom_prenoms_pat, datecons, diagnostic, cat, ordonnance, prescription, created_at, updated_at)
-             SELECT c.id, c.id_patient, c.nom_prenoms_pat, c.datecons, c.diagnostic,
+             SELECT c.id, c.id_patient, c.nom_prenoms_pat,
+                    CASE WHEN CAST(c.datecons AS CHAR) LIKE '0000%' THEN NULL ELSE c.datecons END,
+                    c.diagnostic,
                     c.examen, c.ordonnance, c.prescription, '{$now}', '{$now}'
              FROM consultation c
              WHERE NOT EXISTS (

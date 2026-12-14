@@ -41,6 +41,21 @@ export async function createFacture(payload: FactureFormData): Promise<Facture> 
   return data.data
 }
 
+export async function updateFactureStatut(
+  id: string,
+  statut: Facture['statut'],
+  mode_paiement?: string,
+): Promise<Facture> {
+  if (USE_MOCK) {
+    return mockStore.factures.update(id, mode_paiement ? { statut, mode_paiement } : { statut })
+  }
+  const { data } = await apiClient.patch<ApiResponse<Facture>>(
+    ENDPOINTS.facturation.factureDetail(id),
+    mode_paiement ? { statut, mode_paiement } : { statut },
+  )
+  return data.data
+}
+
 export async function deleteFacture(id: string): Promise<void> {
   if (USE_MOCK) {
     mockStore.factures.remove(id)

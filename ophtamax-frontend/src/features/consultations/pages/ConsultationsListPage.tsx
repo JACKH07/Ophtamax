@@ -10,9 +10,11 @@ import {
   fetchConsultations,
   updateConsultationStatut,
 } from '@/features/consultations/services/consultationService'
+import { getErrorMessage } from '@/api/client'
 import { usePermissions } from '@/hooks/usePermissions'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr } from '@/utils/date'
+import { ORDRE_CONSULTATION, STATUTS_CONSULTATION, etat } from '@/utils/statuts'
 
 export function ConsultationsListPage() {
   const { can } = usePermissions()
@@ -21,12 +23,11 @@ export function ConsultationsListPage() {
   const [page, setPage] = useState(1)
   const [etatFilter, setEtatFilter] = useState<'tous' | 'brouillon' | 'terminee'>('tous')
   const { data, isLoading } = useQuery({
-    queryKey: ['consultations', search, page],
-    queryFn: () => fetchConsultations(page, undefined, search),
+    queryKey: ['consultations', search, page, etatFilter],
+    queryFn: () =>
+      fetchConsultations(page, undefined, search, etatFilter === 'tous' ? undefined : etatFilter),
   })
-  const consultations = (data?.items ?? []).filter((c) =>
-    etatFilter === 'tous' ? true : c.statut === etatFilter,
-  )
+  const consultations = data?.items ?? []
 
   const statutMutation = useMutation({
     mutationFn: ({ id, statut }: { id: string; statut: 'brouillon' | 'terminee' }) =>
@@ -90,8 +91,11 @@ export function ConsultationsListPage() {
               className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-body-md focus:border-primary focus:outline-none"
             >
               <option value="tous">Tous</option>
-              <option value="brouillon">Brouillon</option>
-              <option value="terminee">Terminée</option>
+              {ORDRE_CONSULTATION.map((statut) => (
+                <option key={statut} value={statut}>
+                  {STATUTS_CONSULTATION[statut].label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -119,8 +123,8 @@ export function ConsultationsListPage() {
             ) : consultations.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-secondary">
-                  {search.trim()
-                    ? 'Aucune consultation pour cette recherche'
+                  {search.trim() || etatFilter !== 'tous'
+                    ? 'Aucune consultation pour ces critères'
                     : (
                       <>
                         Aucune consultation —{' '}
@@ -167,13 +171,16 @@ export function ConsultationsListPage() {
                         }
                         className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-label-sm"
                       >
-                        <option value="brouillon">Brouillon</option>
-                        <option value="terminee">Terminée</option>
+                        {ORDRE_CONSULTATION.map((statut) => (
+                          <option key={statut} value={statut}>
+                            {STATUTS_CONSULTATION[statut].label}
+                          </option>
+                        ))}
                       </select>
                     ) : (
                       <StatusBadge
-                        label={c.statut === 'terminee' ? 'Terminée' : 'Brouillon'}
-                        variant={c.statut === 'terminee' ? 'success' : 'warning'}
+                        label={etat(STATUTS_CONSULTATION, c.statut).label}
+                        variant={etat(STATUTS_CONSULTATION, c.statut).variant}
                       />
                     )}
                   </td>
@@ -223,6 +230,11 @@ export function ConsultationsListPage() {
             )}
           </tbody>
         </table>
+        {(statutMutation.isError || removeMutation.isError) && (
+          <p className="border-t border-outline-variant px-4 py-2 text-label-sm text-error">
+            {getErrorMessage(statutMutation.error ?? removeMutation.error)}
+          </p>
+        )}
         <Pagination page={page} perPage={data?.perPage ?? 10} total={data?.total ?? 0} onPageChange={setPage} />
       </div>
     </div>

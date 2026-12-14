@@ -20,7 +20,7 @@ export const inscriptionSchema = z
     admin_prenoms: z.string().min(1, 'Prénoms requis'),
     admin_login: z.string().min(3, 'Identifiant trop court'),
     admin_email: z.string().email('E-mail invalide').optional().or(z.literal('')),
-    admin_password: z.string().min(6, 'Au moins 6 caractères'),
+    admin_password: z.string().min(8, 'Au moins 8 caractères'),
     admin_password_confirm: z.string().min(1, 'Confirmation requise'),
   })
   .refine((data) => data.admin_password === data.admin_password_confirm, {

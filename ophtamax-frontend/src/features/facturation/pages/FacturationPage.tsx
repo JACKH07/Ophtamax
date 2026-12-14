@@ -6,19 +6,18 @@ import { PageHeader } from '@/components/common/PageHeader'
 import { Pagination } from '@/components/common/Pagination'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { FactureModal } from '@/features/facturation/components/FactureModal'
+import { getErrorMessage } from '@/api/client'
+import type { Facture } from '@/api/types/entities'
 import {
   deleteFacture,
   fetchCaisseJour,
   fetchFactures,
+  updateFactureStatut,
 } from '@/features/facturation/services/facturationService'
+import { usePermissions } from '@/hooks/usePermissions'
+import { ORDRE_FACTURE, STATUTS_FACTURE, etat } from '@/utils/statuts'
 import { formatDateTimeFr } from '@/utils/date'
 import { PATHS } from '@/routes/paths'
-
-const STATUT: Record<string, { label: string; variant: 'success' | 'warning' | 'error' }> = {
-  payee: { label: 'Payée', variant: 'success' },
-  partielle: { label: 'Partielle', variant: 'warning' },
-  impayee: { label: 'Impayée', variant: 'error' },
-}
 
 function formatFcfa(n: number) {
   return new Intl.NumberFormat('fr-FR').format(n) + ' FCFA'
@@ -28,12 +27,24 @@ export function FacturationPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [page, setPage] = useState(1)
   const queryClient = useQueryClient()
+  const { can } = usePermissions()
+  const canWrite = can('facturation.write')
   const { data } = useQuery({ queryKey: ['factures', page], queryFn: () => fetchFactures(page) })
   const { data: caisse } = useQuery({ queryKey: ['caisse'], queryFn: fetchCaisseJour })
   const factures = data?.items ?? []
   const totalImpaye =
     data?.impayes ??
     factures.filter((f) => f.statut === 'impayee').reduce((s, f) => s + f.montant_ttc, 0)
+
+  const statutMutation = useMutation({
+    mutationFn: ({ id, statut }: { id: string; statut: Facture['statut'] }) =>
+      updateFactureStatut(id, statut),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['factures'] })
+      queryClient.invalidateQueries({ queryKey: ['caisse'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
 
   const removeMutation = useMutation({
     mutationFn: deleteFacture,
@@ -49,13 +60,15 @@ export function FacturationPage() {
         title="Facturation & Caisse"
         subtitle="Gestion des factures et encaissements."
         actions={
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-label-md text-on-primary shadow-sm hover:bg-primary-container"
-          >
-            <MaterialIcon name="add" className="text-[18px]" /> Nouvelle facture
-          </button>
+          canWrite ? (
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-label-md text-on-primary shadow-sm hover:bg-primary-container"
+            >
+              <MaterialIcon name="add" className="text-[18px]" /> Nouvelle facture
+            </button>
+          ) : undefined
         }
       />
 
@@ -112,7 +125,28 @@ export function FacturationPage() {
                   </td>
                   <td className="px-4 py-3 font-medium">{formatFcfa(f.montant_ttc)}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge label={STATUT[f.statut].label} variant={STATUT[f.statut].variant} />
+                    {canWrite ? (
+                      <select
+                        value={f.statut}
+                        disabled={statutMutation.isPending}
+                        aria-label={`État de la facture ${f.numero}`}
+                        onChange={(e) =>
+                          statutMutation.mutate({ id: f.id, statut: e.target.value as Facture['statut'] })
+                        }
+                        className="rounded-lg border border-outline-variant bg-surface px-2 py-1 text-label-sm"
+                      >
+                        {ORDRE_FACTURE.map((statut) => (
+                          <option key={statut} value={statut}>
+                            {STATUTS_FACTURE[statut].label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <StatusBadge
+                        label={etat(STATUTS_FACTURE, f.statut).label}
+                        variant={etat(STATUTS_FACTURE, f.statut).variant}
+                      />
+                    )}
                   </td>
                   <td className="px-4 py-3 text-body-sm">{f.mode_paiement ?? '—'}</td>
                   <td className="px-4 py-3">
@@ -124,6 +158,7 @@ export function FacturationPage() {
                       >
                         <MaterialIcon name="print" className="text-[18px]" />
                       </Link>
+                      {canWrite && (
                       <button
                         type="button"
                         title="Supprimer"
@@ -137,12 +172,18 @@ export function FacturationPage() {
                       >
                         <MaterialIcon name="delete" className="text-[18px]" />
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {(statutMutation.isError || removeMutation.isError) && (
+          <p className="border-t border-outline-variant px-4 py-2 text-label-sm text-error">
+            {getErrorMessage(statutMutation.error ?? removeMutation.error)}
+          </p>
         )}
         <Pagination page={page} perPage={data?.perPage ?? 10} total={data?.total ?? 0} onPageChange={setPage} />
       </div>

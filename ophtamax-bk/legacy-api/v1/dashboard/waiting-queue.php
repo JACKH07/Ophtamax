@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
 require_once __DIR__ . '/../_docs.php';
-api_require_user($pdo);
+api_require_cabinet($pdo);
+$tenant = api_tenant();
 api_consultation_ensure($pdo);
 api_docs_ensure($pdo);
 
@@ -53,15 +54,15 @@ function api_waiting_from_agenda(array $row, int $i, array $tones): array
 }
 
 $file = $pdo->prepare(
-    "SELECT * FROM t_agendas WHERE kind = 'file' AND DATE(event_at) = ? ORDER BY event_at ASC"
+    "SELECT * FROM t_agendas WHERE kind = 'file' AND id_societe = ? AND DATE(event_at) = ? ORDER BY event_at ASC"
 );
-$file->execute([$date]);
+$file->execute([$tenant, $date]);
 $fileRows = $file->fetchAll(PDO::FETCH_ASSOC);
 
 $rdv = $pdo->prepare(
-    "SELECT * FROM t_agendas WHERE kind = 'rdv' AND DATE(event_at) = ? ORDER BY event_at ASC"
+    "SELECT * FROM t_agendas WHERE kind = 'rdv' AND id_societe = ? AND DATE(event_at) = ? ORDER BY event_at ASC"
 );
-$rdv->execute([$date]);
+$rdv->execute([$tenant, $date]);
 $rdvRows = $rdv->fetchAll(PDO::FETCH_ASSOC);
 
 $rows = $fileRows ?: $rdvRows;
@@ -76,10 +77,10 @@ if ($rows) {
 $stmt = $pdo->prepare(
     "SELECT uid, idpatients, nom_prenoms_pat, diagnostic, datecons
      FROM t_consultations
-     WHERE DATE(datecons) = ? AND uid IS NOT NULL AND uid <> ''
+     WHERE id_societe = ? AND DATE(datecons) = ? AND uid IS NOT NULL AND uid <> ''
      ORDER BY datecons DESC LIMIT 20"
 );
-$stmt->execute([$date]);
+$stmt->execute([$tenant, $date]);
 $items = [];
 $i = 0;
 foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {

@@ -18,9 +18,6 @@ if (!defined('OPHTAMAX_EMBEDDED')) {
 require_once __DIR__ . '/_cnx.php';
 require_once __DIR__ . '/_schema.php';
 
-if (!defined('API_TOKEN_SECRET')) {
-    define('API_TOKEN_SECRET', 'ophtamax_api_secret_2024_doch');
-}
 if (!defined('API_TOKEN_TTL')) {
     define('API_TOKEN_TTL', 86400);
 }
@@ -190,13 +187,31 @@ function api_platform_ensure(PDO $pdo): void
          AND LOWER(COALESCE(login_user, '')) <> 'superadmin'"
     )->execute([$societeId]);
 
-    $hasSuper = $pdo->query(
-        "SELECT id FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
-    )->fetchColumn();
-    if (!$hasSuper) {
+    // Les hash bcrypt font 60 caractères : élargir les colonnes héritées si besoin
+    foreach (['pswrd', 'password'] as $pwdCol) {
+        $colInfo = $pdo->query('SHOW COLUMNS FROM users LIKE ' . $pdo->quote($pwdCol))->fetch(PDO::FETCH_ASSOC);
+        if ($colInfo && preg_match('/^(var)?char\((\d+)\)/i', (string) $colInfo['Type'], $m) && (int) $m[2] < 255) {
+            $pdo->exec("ALTER TABLE users MODIFY {$pwdCol} VARCHAR(255) NULL");
+        }
+    }
+
+    api_tenant_ensure($pdo, $societeId);
+
+    // Super Admin : jamais de mot de passe par défaut. Il est créé (ou son ancien
+    // mot de passe "superadmin" remplacé) uniquement si SUPERADMIN_PASSWORD est défini.
+    $superPassword = (string) ($_ENV['SUPERADMIN_PASSWORD'] ?? getenv('SUPERADMIN_PASSWORD') ?: '');
+    $superRow = $pdo->query(
+        "SELECT id, pswrd FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
+    )->fetch(PDO::FETCH_ASSOC);
+    if ($superRow && strlen($superPassword) >= 12 && api_verify_password('superadmin', $superRow['pswrd'] ?? '')) {
+        $newHash = api_hash_password($superPassword);
+        $pdo->prepare('UPDATE users SET pswrd = ?, password = ? WHERE id = ?')
+            ->execute([$newHash, $newHash, $superRow['id']]);
+    }
+    if (!$superRow && strlen($superPassword) >= 12) {
         $now = date('Y-m-d H:i:s');
         $id = api_new_id();
-        $hash = '889a3a791b3875cfae413574b53da4bb8a90d53e'; // sha1(superadmin)
+        $hash = api_hash_password($superPassword);
         $stmt = $pdo->prepare(
             'INSERT INTO users (id, name, email, login_user, pswrd, password, nom, prenoms, id_role, fonction, id_societe, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
@@ -302,11 +317,68 @@ function api_map_societe(array $row): array
     ];
 }
 
+/**
+ * Secret de signature des tokens : API_TOKEN_SECRET (.env), sinon APP_KEY Laravel.
+ * Aucun secret par défaut : sans configuration, l'API refuse d'émettre/valider des tokens.
+ */
+function api_token_secret(): string
+{
+    static $secret = null;
+    if ($secret !== null) {
+        return $secret;
+    }
+    $candidates = [
+        $_ENV['API_TOKEN_SECRET'] ?? getenv('API_TOKEN_SECRET') ?: null,
+    ];
+    if (function_exists('config')) {
+        try {
+            $candidates[] = config('app.key');
+        } catch (Throwable $e) {
+            // hors Laravel
+        }
+    }
+    $candidates[] = $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: null;
+    foreach ($candidates as $value) {
+        $value = trim((string) $value);
+        if (strlen($value) >= 32) {
+            return $secret = $value;
+        }
+    }
+    api_error('Configuration serveur incomplète : définissez API_TOKEN_SECRET ou APP_KEY (32 caractères minimum)', 500);
+    return '';
+}
+
+function api_hash_password(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT);
+}
+
+/**
+ * Vérifie un mot de passe ; accepte encore les anciens hash SHA-1 (comptes OpticMax).
+ */
+function api_verify_password(string $password, ?string $hash): bool
+{
+    $hash = (string) $hash;
+    if ($hash === '') {
+        return false;
+    }
+    if (preg_match('/^[0-9a-f]{40}$/i', $hash)) {
+        return hash_equals(strtolower($hash), sha1($password));
+    }
+    return password_verify($password, $hash);
+}
+
+function api_password_needs_rehash(?string $hash): bool
+{
+    $hash = (string) $hash;
+    return preg_match('/^[0-9a-f]{40}$/i', $hash) === 1 || password_needs_rehash($hash, PASSWORD_BCRYPT);
+}
+
 function api_issue_token(string $userId): string
 {
     $exp = time() + API_TOKEN_TTL;
     $payload = $userId . '|' . $exp;
-    $sig = hash_hmac('sha256', $payload, API_TOKEN_SECRET);
+    $sig = hash_hmac('sha256', $payload, api_token_secret());
     return rtrim(strtr(base64_encode($payload . '|' . $sig), '+/', '-_'), '=');
 }
 
@@ -327,7 +399,7 @@ function api_parse_token(?string $token): ?array
     if (!ctype_digit((string) $exp) || (int) $exp < time()) {
         return null;
     }
-    $expected = hash_hmac('sha256', $userId . '|' . $exp, API_TOKEN_SECRET);
+    $expected = hash_hmac('sha256', $userId . '|' . $exp, api_token_secret());
     if (!hash_equals($expected, $sig)) {
         return null;
     }
@@ -369,6 +441,122 @@ function api_require_permission(PDO $pdo, string $permission): array
         api_error('Accès refusé', 403);
     }
     return $user;
+}
+
+/**
+ * Tables métier cloisonnées par cabinet (colonne id_societe).
+ */
+function api_tenant_tables(): array
+{
+    return ['t_patients', 't_consultations', 't_factures', 't_ordonnances', 't_pr_examens', 't_pr_lunettes', 't_agendas'];
+}
+
+/**
+ * Ajoute id_societe (+ index) à une table métier si elle existe.
+ */
+function api_tenant_column_ensure(PDO $pdo, string $table): void
+{
+    if (!in_array($table, api_tenant_tables(), true) || !api_table_exists($pdo, $table)) {
+        return;
+    }
+    if (!api_column_exists($pdo, $table, 'id_societe')) {
+        $pdo->exec("ALTER TABLE {$table} ADD COLUMN id_societe VARCHAR(255) NULL DEFAULT NULL");
+        try {
+            $pdo->exec("CREATE INDEX {$table}_id_societe_index ON {$table} (id_societe)");
+        } catch (Throwable $e) {
+            // index déjà présent
+        }
+    }
+}
+
+/**
+ * Colonnes id_societe sur les tables métier + rattachement des lignes historiques.
+ */
+function api_tenant_ensure(PDO $pdo, $defaultSocieteId): void
+{
+    foreach (api_tenant_tables() as $table) {
+        api_tenant_column_ensure($pdo, $table);
+    }
+    api_tenant_backfill($pdo, $defaultSocieteId);
+}
+
+/**
+ * Les données importées du dump OpticMax (ou d'anciennes versions) n'ont pas de
+ * cabinet : elles appartiennent au cabinet d'origine (première société).
+ * Toutes les écritures de l'API renseignent id_societe, donc seules ces lignes-là
+ * sont concernées. À rappeler après chaque import/migration de données.
+ */
+function api_tenant_backfill(PDO $pdo, $defaultSocieteId = null): void
+{
+    if (!$defaultSocieteId) {
+        $defaultSocieteId = $pdo->query('SELECT id FROM societes ORDER BY id ASC LIMIT 1')->fetchColumn();
+    }
+    if (!$defaultSocieteId) {
+        return;
+    }
+    foreach (api_tenant_tables() as $table) {
+        if (api_column_exists($pdo, $table, 'id_societe')) {
+            $pdo->prepare("UPDATE {$table} SET id_societe = ? WHERE id_societe IS NULL OR id_societe = ''")
+                ->execute([(string) $defaultSocieteId]);
+        }
+    }
+}
+
+/**
+ * Exige un utilisateur rattaché à un cabinet actif, avec éventuellement un rôle
+ * parmi $roles et/ou une permission. Mémorise le cabinet courant (api_tenant()).
+ */
+function api_require_cabinet(PDO $pdo, ?array $roles = null, ?string $permission = null): array
+{
+    $user = api_require_user($pdo);
+    $role = api_normalize_role($user['id_role'] ?? null, $user['fonction'] ?? null);
+    if ($role === 'SUPER_ADMIN') {
+        api_error('Données cabinet non accessibles au Super Administrateur', 403);
+    }
+    $societeId = trim((string) ($user['id_societe'] ?? ''));
+    if ($societeId === '' || $societeId === '0') {
+        api_error('Compte non rattaché à une société', 403);
+    }
+    $stmt = $pdo->prepare('SELECT actif FROM societes WHERE id = ? LIMIT 1');
+    $stmt->execute([$societeId]);
+    $actif = $stmt->fetchColumn();
+    if ($actif === false || (int) $actif !== 1) {
+        api_error('Cabinet désactivé ou introuvable', 403);
+    }
+    if ($roles !== null && !in_array($role, $roles, true)) {
+        api_error('Accès refusé', 403);
+    }
+    if ($permission !== null && !in_array($permission, api_permissions_for_role($role), true)) {
+        api_error('Accès refusé', 403);
+    }
+    $GLOBALS['_API_SOCIETE'] = $societeId;
+    $user['_role'] = $role;
+
+    return $user;
+}
+
+/**
+ * Exige une permission pour la requête courante (après api_require_cabinet).
+ */
+function api_require_cabinet_permission(array $user, string $permission): void
+{
+    $role = (string) ($user['_role'] ?? api_normalize_role($user['id_role'] ?? null, $user['fonction'] ?? null));
+    if (!in_array($permission, api_permissions_for_role($role), true)) {
+        api_error('Accès refusé', 403);
+    }
+}
+
+/**
+ * Identifiant du cabinet de l'utilisateur courant (défini par api_require_cabinet).
+ */
+function api_tenant(): string
+{
+    $societeId = (string) ($GLOBALS['_API_SOCIETE'] ?? '');
+    if ($societeId === '') {
+        api_error('Contexte cabinet manquant', 500);
+    }
+
+    return $societeId;
 }
 
 function api_route_id(): ?string
@@ -454,6 +642,8 @@ function api_consultation_ensure(PDO $pdo): void
     }
 
     api_consultation_migrate_legacy($pdo);
+    api_tenant_column_ensure($pdo, 't_consultations');
+    api_tenant_backfill($pdo);
 }
 
 function api_consultation_migrate_legacy(PDO $pdo): void
@@ -538,8 +728,8 @@ function api_consultation_details_json(array $body): string
 
 function api_patient_label(PDO $pdo, string $id): string
 {
-    $stmt = $pdo->prepare('SELECT nom, prenoms FROM t_patients WHERE id = ? LIMIT 1');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT nom, prenoms FROM t_patients WHERE id = ? AND id_societe = ? LIMIT 1');
+    $stmt->execute([$id, api_tenant()]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         return '';
@@ -550,8 +740,8 @@ function api_patient_label(PDO $pdo, string $id): string
 
 function api_user_label(PDO $pdo, string $id): string
 {
-    $stmt = $pdo->prepare('SELECT nom, prenoms, fonction, login_user FROM users WHERE id = ? LIMIT 1');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT nom, prenoms, fonction, login_user FROM users WHERE id = ? AND id_societe = ? LIMIT 1');
+    $stmt->execute([$id, api_tenant()]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         return '';
@@ -659,5 +849,25 @@ function api_consultation_eye_columns(array $body): array
 
 function api_new_id(): string
 {
-    return sha1(uniqid((string) mt_rand(), true));
+    return bin2hex(random_bytes(20));
+}
+
+/**
+ * 5 diagnostics les plus fréquents du cabinet (optionnellement depuis une date).
+ */
+function api_top_diagnostics(PDO $pdo, string $societeId, ?string $since = null): array
+{
+    $sql = "SELECT LEFT(diagnostic, 40) AS label, COUNT(*) AS total
+            FROM t_consultations
+            WHERE id_societe = ? AND diagnostic IS NOT NULL AND diagnostic != '' AND uid IS NOT NULL AND uid <> ''";
+    $params = [$societeId];
+    if ($since !== null) {
+        $sql .= ' AND DATE(datecons) >= ?';
+        $params[] = $since;
+    }
+    $sql .= ' GROUP BY LEFT(diagnostic, 40) ORDER BY total DESC LIMIT 5';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }

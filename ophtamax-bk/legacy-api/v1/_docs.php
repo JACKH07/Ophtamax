@@ -123,9 +123,11 @@ function api_docs_ensure(PDO $pdo): void
 
     foreach (['t_ordonnances', 't_pr_examens', 't_pr_lunettes', 't_agendas'] as $table) {
         api_docs_ensure_table($pdo, $table);
+        api_tenant_column_ensure($pdo, $table);
     }
 
     api_docs_migrate_from_ophtamax($pdo);
+    api_tenant_backfill($pdo);
 }
 
 function api_docs_migrate_from_ophtamax(PDO $pdo): void
@@ -139,6 +141,11 @@ function api_docs_migrate_from_ophtamax(PDO $pdo): void
     if (!$rows) {
         return;
     }
+
+    // Données historiques : pas de cabinet courant, rattachement par api_tenant_backfill()
+    $currentTenant = $GLOBALS['_API_SOCIETE'] ?? null;
+    unset($GLOBALS['_API_SOCIETE']);
+    try {
 
     foreach ($rows as $row) {
         $kind = (string) ($row['kind'] ?? '');
@@ -164,6 +171,11 @@ function api_docs_migrate_from_ophtamax(PDO $pdo): void
         $eventAt = $row['event_at'] ?? null;
         $now = date('Y-m-d H:i:s');
         api_docs_insert_row($pdo, $table, $kind, $uid, $payload, $eventAt ?: $now, $now);
+    }
+    } finally {
+        if ($currentTenant !== null) {
+            $GLOBALS['_API_SOCIETE'] = $currentTenant;
+        }
     }
 }
 
@@ -231,11 +243,11 @@ function api_docs_find(PDO $pdo, string $kind, string $id): ?array
         return null;
     }
     if ($table === 't_agendas') {
-        $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE uid = ? AND kind = ? LIMIT 1");
-        $stmt->execute([$id, $kind]);
+        $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE uid = ? AND kind = ? AND id_societe = ? LIMIT 1");
+        $stmt->execute([$id, $kind, api_tenant()]);
     } else {
-        $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE uid = ? LIMIT 1");
-        $stmt->execute([$id]);
+        $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE uid = ? AND id_societe = ? LIMIT 1");
+        $stmt->execute([$id, api_tenant()]);
     }
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -255,14 +267,17 @@ function api_docs_insert_row(
     $patientName = (string) ($body['patient_name'] ?? '');
     $medecin = (string) ($body['medecin'] ?? '');
     $payload = json_encode($body, JSON_UNESCAPED_UNICODE);
+    // NULL lors des migrations hors requête : rattaché ensuite par api_tenant_backfill()
+    $societeId = isset($GLOBALS['_API_SOCIETE']) ? (string) $GLOBALS['_API_SOCIETE'] : null;
 
     if ($table === 't_ordonnances') {
         $stmt = $pdo->prepare(
             'INSERT INTO t_ordonnances
-                (uid, idpatients, patient_name, medecin, medicaments, indications, diagnostic, notes, event_at, payload, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (id_societe, uid, idpatients, patient_name, medecin, medicaments, indications, diagnostic, notes, event_at, payload, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            $societeId,
             $uid,
             $patientId,
             $patientName,
@@ -282,10 +297,11 @@ function api_docs_insert_row(
     if ($table === 't_pr_examens') {
         $stmt = $pdo->prepare(
             'INSERT INTO t_pr_examens
-                (uid, idpatients, patient_name, medecin, examens, indication, bulletin_de, service, notes, event_at, payload, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (id_societe, uid, idpatients, patient_name, medecin, examens, indication, bulletin_de, service, notes, event_at, payload, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            $societeId,
             $uid,
             $patientId,
             $patientName,
@@ -306,11 +322,12 @@ function api_docs_insert_row(
     if ($table === 't_pr_lunettes') {
         $stmt = $pdo->prepare(
             'INSERT INTO t_pr_lunettes
-                (uid, idpatients, patient_name, medecin, type_verre, od_sphere, od_cylindre, od_axe, od_addition,
+                (id_societe, uid, idpatients, patient_name, medecin, type_verre, od_sphere, od_cylindre, od_axe, od_addition,
                  og_sphere, og_cylindre, og_axe, og_addition, correction, note, event_at, payload, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            $societeId,
             $uid,
             $patientId,
             $patientName,
@@ -337,10 +354,11 @@ function api_docs_insert_row(
     if ($table === 't_agendas') {
         $stmt = $pdo->prepare(
             'INSERT INTO t_agendas
-                (uid, kind, idpatients, patient_name, medecin, medecin_id, date_heure, event_at, motif, statut, duree_min, notes, payload, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (id_societe, uid, kind, idpatients, patient_name, medecin, medecin_id, date_heure, event_at, motif, statut, duree_min, notes, payload, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
+            $societeId,
             $uid,
             $kind,
             $patientId,
@@ -370,7 +388,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
     if ($table === 't_ordonnances') {
         $stmt = $pdo->prepare(
             'UPDATE t_ordonnances SET idpatients=?, patient_name=?, medecin=?, medicaments=?, indications=?, diagnostic=?, notes=?, event_at=?, payload=?, updated_at=?
-             WHERE uid=?'
+             WHERE uid=? AND id_societe=?'
         );
         $stmt->execute([
             $patientId, $patientName, $medecin,
@@ -378,7 +396,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
             (string) ($body['diagnostic'] ?? ''),
             (string) ($body['diagnostic'] ?? ''),
             (string) ($body['notes'] ?? ''),
-            $eventAt, $payload, $now, $id,
+            $eventAt, $payload, $now, $id, api_tenant(),
         ]);
         return;
     }
@@ -386,7 +404,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
     if ($table === 't_pr_examens') {
         $stmt = $pdo->prepare(
             'UPDATE t_pr_examens SET idpatients=?, patient_name=?, medecin=?, examens=?, indication=?, bulletin_de=?, service=?, notes=?, event_at=?, payload=?, updated_at=?
-             WHERE uid=?'
+             WHERE uid=? AND id_societe=?'
         );
         $stmt->execute([
             $patientId, $patientName, $medecin,
@@ -395,7 +413,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
             (string) ($body['bulletin_de'] ?? ''),
             (string) ($body['service'] ?? ''),
             (string) ($body['notes'] ?? ''),
-            $eventAt, $payload, $now, $id,
+            $eventAt, $payload, $now, $id, api_tenant(),
         ]);
         return;
     }
@@ -404,7 +422,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
         $stmt = $pdo->prepare(
             'UPDATE t_pr_lunettes SET idpatients=?, patient_name=?, medecin=?, type_verre=?, od_sphere=?, od_cylindre=?, od_axe=?, od_addition=?,
              og_sphere=?, og_cylindre=?, og_axe=?, og_addition=?, correction=?, note=?, event_at=?, payload=?, updated_at=?
-             WHERE uid=?'
+             WHERE uid=? AND id_societe=?'
         );
         $stmt->execute([
             $patientId, $patientName, $medecin,
@@ -419,7 +437,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
             (string) ($body['og_addition'] ?? ''),
             (string) ($body['correction'] ?? ''),
             (string) ($body['notes'] ?? ''),
-            $eventAt, $payload, $now, $id,
+            $eventAt, $payload, $now, $id, api_tenant(),
         ]);
         return;
     }
@@ -427,7 +445,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
     if ($table === 't_agendas') {
         $stmt = $pdo->prepare(
             'UPDATE t_agendas SET idpatients=?, patient_name=?, medecin=?, medecin_id=?, date_heure=?, event_at=?, motif=?, statut=?, duree_min=?, notes=?, payload=?, updated_at=?
-             WHERE uid=? AND kind=?'
+             WHERE uid=? AND kind=? AND id_societe=?'
         );
         $stmt->execute([
             $patientId, $patientName, $medecin,
@@ -437,7 +455,7 @@ function api_docs_update_row(PDO $pdo, string $table, string $kind, string $id, 
             (string) ($body['statut'] ?? ($kind === 'file' ? 'en_attente' : 'planifie')),
             (int) ($body['duree_min'] ?? 30),
             (string) ($body['notes'] ?? ''),
-            $payload, $now, $id, $kind,
+            $payload, $now, $id, $kind, api_tenant(),
         ]);
     }
 }
@@ -459,13 +477,14 @@ function api_docs_handle(PDO $pdo, string $kind, array $options = []): void
     $method = $_SERVER['REQUEST_METHOD'];
     $id = api_route_id();
     $kindFilter = $table === 't_agendas' ? ' AND kind = ?' : '';
+    $tenant = api_tenant();
 
     if ($method === 'GET' && !$id) {
         if ($mode === 'day') {
             $day = substr((string) ($_GET['date'] ?? date('Y-m-d')), 0, 10);
-            $sql = "SELECT * FROM {$table} WHERE DATE(event_at) = ?{$kindFilter} ORDER BY event_at ASC";
+            $sql = "SELECT * FROM {$table} WHERE id_societe = ? AND DATE(event_at) = ?{$kindFilter} ORDER BY event_at ASC";
             $stmt = $pdo->prepare($sql);
-            $stmt->execute($table === 't_agendas' ? [$day, $kind] : [$day]);
+            $stmt->execute($table === 't_agendas' ? [$tenant, $day, $kind] : [$tenant, $day]);
             api_json(array_map(static fn ($row) => api_docs_map($row, $defaults), $stmt->fetchAll(PDO::FETCH_ASSOC)));
         }
 
@@ -473,10 +492,10 @@ function api_docs_handle(PDO $pdo, string $kind, array $options = []): void
             $from = substr((string) ($_GET['from'] ?? date('Y-m-d', strtotime('-30 days'))), 0, 10);
             $to = substr((string) ($_GET['to'] ?? date('Y-m-d', strtotime('+90 days'))), 0, 10);
             $sql = "SELECT * FROM {$table}
-                    WHERE event_at >= ? AND event_at < DATE_ADD(?, INTERVAL 1 DAY){$kindFilter}
+                    WHERE id_societe = ? AND event_at >= ? AND event_at < DATE_ADD(?, INTERVAL 1 DAY){$kindFilter}
                     ORDER BY event_at ASC LIMIT 500";
             $stmt = $pdo->prepare($sql);
-            $params = [$from . ' 00:00:00', $to];
+            $params = [$tenant, $from . ' 00:00:00', $to];
             if ($table === 't_agendas') {
                 $params[] = $kind;
             }
@@ -488,18 +507,21 @@ function api_docs_handle(PDO $pdo, string $kind, array $options = []): void
         $perPage = min(100, max(1, (int) ($_GET['per_page'] ?? 10)));
         $offset = ($page - 1) * $perPage;
         if ($table === 't_agendas') {
-            $count = $pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE kind = ?");
-            $count->execute([$kind]);
+            $count = $pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE kind = ? AND id_societe = ?");
+            $count->execute([$kind, $tenant]);
             $total = (int) $count->fetchColumn();
             $stmt = $pdo->prepare(
-                "SELECT * FROM {$table} WHERE kind = ? ORDER BY event_at DESC, created_at DESC LIMIT {$perPage} OFFSET {$offset}"
+                "SELECT * FROM {$table} WHERE kind = ? AND id_societe = ? ORDER BY event_at DESC, created_at DESC LIMIT {$perPage} OFFSET {$offset}"
             );
-            $stmt->execute([$kind]);
+            $stmt->execute([$kind, $tenant]);
         } else {
-            $total = (int) $pdo->query("SELECT COUNT(*) FROM {$table} WHERE uid IS NOT NULL AND uid <> ''")->fetchColumn();
-            $stmt = $pdo->query(
-                "SELECT * FROM {$table} WHERE uid IS NOT NULL AND uid <> '' ORDER BY event_at DESC, created_at DESC LIMIT {$perPage} OFFSET {$offset}"
+            $count = $pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE uid IS NOT NULL AND uid <> '' AND id_societe = ?");
+            $count->execute([$tenant]);
+            $total = (int) $count->fetchColumn();
+            $stmt = $pdo->prepare(
+                "SELECT * FROM {$table} WHERE uid IS NOT NULL AND uid <> '' AND id_societe = ? ORDER BY event_at DESC, created_at DESC LIMIT {$perPage} OFFSET {$offset}"
             );
+            $stmt->execute([$tenant]);
         }
         api_json(array_map(static fn ($row) => api_docs_map($row, $defaults), $stmt->fetchAll(PDO::FETCH_ASSOC)), 200, null, [
             'page' => $page,
@@ -514,6 +536,11 @@ function api_docs_handle(PDO $pdo, string $kind, array $options = []): void
             api_error('Introuvable', 404);
         }
         api_json(api_docs_map($row, $defaults));
+    }
+
+    $writePermission = $options['write_permission'] ?? null;
+    if ($writePermission !== null && in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        api_require_cabinet_permission($options['user'] ?? [], (string) $writePermission);
     }
 
     if ($method === 'POST' && !$id) {
@@ -548,11 +575,14 @@ function api_docs_handle(PDO $pdo, string $kind, array $options = []): void
 
     if ($method === 'DELETE' && $id) {
         if ($table === 't_agendas') {
-            $stmt = $pdo->prepare("DELETE FROM {$table} WHERE uid = ? AND kind = ?");
-            $stmt->execute([$id, $kind]);
+            $stmt = $pdo->prepare("DELETE FROM {$table} WHERE uid = ? AND kind = ? AND id_societe = ?");
+            $stmt->execute([$id, $kind, $tenant]);
         } else {
-            $stmt = $pdo->prepare("DELETE FROM {$table} WHERE uid = ?");
-            $stmt->execute([$id]);
+            $stmt = $pdo->prepare("DELETE FROM {$table} WHERE uid = ? AND id_societe = ?");
+            $stmt->execute([$id, $tenant]);
+        }
+        if ($stmt->rowCount() === 0) {
+            api_error('Introuvable', 404);
         }
         api_json(null, 200, 'Supprimé');
     }

@@ -9,10 +9,12 @@ export async function fetchConsultations(
   page = 1,
   perPage = PAGE_SIZE,
   search = '',
+  statut?: Consultation['statut'],
 ): Promise<PageResult<Consultation>> {
   if (USE_MOCK) {
     const q = search.trim().toLowerCase()
     const list = mockStore.consultations.list().filter((c) => {
+      if (statut && c.statut !== statut) return false
       if (!q) return true
       return (
         c.patient_name.toLowerCase().includes(q) ||
@@ -23,9 +25,11 @@ export async function fetchConsultations(
     return slicePage(list, page, perPage)
   }
   const { data } = await apiClient.get<ApiResponse<Consultation[]>>(ENDPOINTS.consultations.list, {
-    params: { page, per_page: perPage, q: search.trim() || undefined },
+    params: { page, per_page: perPage, q: search.trim() || undefined, statut: statut || undefined },
   })
-  return pageFromResponse(data, page, perPage)
+  const result = pageFromResponse(data, page, perPage)
+  // Filet de sécurité si l'API ignore le paramètre « statut »
+  return statut ? { ...result, items: result.items.filter((c) => c.statut === statut) } : result
 }
 
 export async function fetchConsultation(id: string): Promise<Consultation> {

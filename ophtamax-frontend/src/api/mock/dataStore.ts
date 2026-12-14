@@ -208,6 +208,13 @@ export const mockStore = {
     remove: (id: string) => {
       factures = factures.filter((f) => f.id !== id)
     },
+    update: (id: string, patch: Partial<Pick<Facture, 'statut' | 'mode_paiement'>>) => {
+      const current = factures.find((f) => f.id === id)
+      if (!current) throw new Error('Facture introuvable')
+      const updated: Facture = { ...current, ...patch }
+      factures = factures.map((f) => (f.id === id ? updated : f))
+      return updated
+    },
     caisseJour: () => {
       const today = new Date().toISOString().slice(0, 10)
       const duJour = factures.filter((f) => f.date.startsWith(today))

@@ -36,7 +36,10 @@ if ($method === 'GET' && $id) {
     $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ?');
     $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$row) {
+    $sameCabinet = $row
+        && (string) ($actor['id_societe'] ?? '') !== ''
+        && (string) ($row['id_societe'] ?? '') === (string) $actor['id_societe'];
+    if (!$row || ($actorRole !== 'SUPER_ADMIN' && !$sameCabinet && $row['id'] !== $actor['id'])) {
         api_error('Utilisateur introuvable', 404);
     }
     $payload = api_user_payload($row);
@@ -59,8 +62,8 @@ if ($method === 'POST' && !$id) {
     if ($nom === '' || $prenoms === '' || $login === '' || $password === '') {
         api_error('Nom, prénoms, identifiant et mot de passe obligatoires', 422);
     }
-    if (strlen($password) < 6) {
-        api_error('Le mot de passe doit contenir au moins 6 caractères', 422);
+    if (strlen($password) < 8) {
+        api_error('Le mot de passe doit contenir au moins 8 caractères', 422);
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         api_error('E-mail invalide', 422);
@@ -107,7 +110,7 @@ if ($method === 'POST' && !$id) {
 
     $now = date('Y-m-d H:i:s');
     $userId = api_new_id();
-    $hash = sha1($password);
+    $hash = api_hash_password($password);
     $fullName = trim($prenoms . ' ' . $nom);
     if ($fonction === '') {
         $fonction = $role;

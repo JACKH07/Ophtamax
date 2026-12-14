@@ -14,6 +14,7 @@ import {
 import { fetchPatient, fetchPatients } from '@/features/patients/services/patientService'
 import { PATHS } from '@/routes/paths'
 import { formatDateFr, formatDateTimeFr, maskDateFr, toIsoDate } from '@/utils/date'
+import { formatPatientName } from '@/utils/patient'
 
 function patientAge(dateNais: string): number {
   return Math.floor((Date.now() - new Date(dateNais).getTime()) / (365.25 * 24 * 3600 * 1000))
@@ -104,7 +105,7 @@ export function ConsultationFormPage() {
 
   const resolvedPatientName = () => {
     if (selectedPatient) {
-      return `${selectedPatient.nom} ${selectedPatient.prenom}`.trim()
+      return formatPatientName(selectedPatient.nom, selectedPatient.prenom)
     }
     return patientQuery.trim()
   }
@@ -188,7 +189,7 @@ export function ConsultationFormPage() {
                   </div>
                   <div>
                     <p className="text-body-md font-semibold text-on-surface">
-                      {selectedPatient.prenom} {selectedPatient.nom}
+                      {formatPatientName(selectedPatient.nom, selectedPatient.prenom)}
                     </p>
                     <p className="text-label-sm text-primary">Patient du dossier</p>
                     <p className="text-label-sm text-secondary">
@@ -237,7 +238,7 @@ export function ConsultationFormPage() {
                       <li className="px-3 py-2 text-body-md text-secondary">Recherche…</li>
                     )}
                     {patientMatches.map((p) => {
-                      const label = `${p.nom} ${p.prenom}`.trim() || `Patient ${p.id}`
+                      const label = formatPatientName(p.nom, p.prenom, `Patient ${p.id}`)
                       return (
                         <li key={p.id}>
                           <button

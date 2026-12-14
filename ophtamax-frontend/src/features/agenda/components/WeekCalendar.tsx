@@ -1,21 +1,12 @@
 import type { RendezVous } from '@/api/types/entities'
 import { formatDateFr } from '@/utils/date'
+import { STATUTS_RDV, STYLE_AGENDA_RDV } from '@/utils/statuts'
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 7) // 7h → 19h
 const SLOT_HEIGHT_PX = 60 // 1 heure = 60 px
 
-const STATUT_STYLE: Record<
-  RendezVous['statut'],
-  { bg: string; border: string; text: string; label: string }
-> = {
-  planifie:        { bg: 'bg-primary/10',    border: 'border-primary/30',    text: 'text-primary',        label: 'Planifié' },
-  en_attente:      { bg: 'bg-secondary/10',  border: 'border-secondary/30',  text: 'text-secondary',      label: 'En attente' },
-  en_consultation: { bg: 'bg-success/10',    border: 'border-success/30',    text: 'text-success',        label: 'En consultation' },
-  termine:         { bg: 'bg-outline/10',    border: 'border-outline/30',    text: 'text-on-surface-variant', label: 'Terminé' },
-  absent:          { bg: 'bg-error/10',      border: 'border-error/30',      text: 'text-error',          label: 'Absent' },
-}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -131,13 +122,15 @@ export function WeekCalendar({ view, currentDate, rdvs, onSlotClick, onRdvClick 
 
               {/* Rendez-vous */}
               {dayRdvs.map((rdv) => {
-                const style = STATUT_STYLE[rdv.statut]
+                const style = STYLE_AGENDA_RDV[rdv.statut] ?? STYLE_AGENDA_RDV.planifie
+                const etatLabel = STATUTS_RDV[rdv.statut]?.label ?? rdv.statut
                 return (
                   <button
                     key={rdv.id}
                     type="button"
+                    title={`${rdv.patient_name} — ${etatLabel}`}
                     onClick={(e) => { e.stopPropagation(); onRdvClick(rdv) }}
-                    className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left shadow-sm transition-transform hover:scale-[1.02] ${style.bg} ${style.border} ${style.text}`}
+                    className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left shadow-sm transition-transform hover:scale-[1.02] ${style.bg} ${style.border} ${style.text} ${rdv.statut === 'absent' ? 'line-through opacity-70' : ''}`}
                     style={{
                       top: `${rdvTopOffset(rdv.date_heure)}px`,
                       height: `${rdvHeight(rdv.duree_min)}px`,

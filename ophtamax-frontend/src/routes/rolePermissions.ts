@@ -55,7 +55,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, Permission[]> = {
   OPHT: [
     'consultations.write',
     'ordonnance.print',
-    'settings.manage',
   ],
   ASS: [
     'patients.create',

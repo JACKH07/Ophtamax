@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
 require_once __DIR__ . '/../_docs.php';
-api_require_user($pdo);
+api_require_cabinet($pdo, ['ADMIN', 'SEC', 'OPHT', 'ASS']);
 api_docs_ensure($pdo);
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -56,8 +56,8 @@ function api_file_map_row(array $row, int $priorite = 0): array
 
 function api_file_find(PDO $pdo, string $uid): ?array
 {
-    $stmt = $pdo->prepare("SELECT * FROM t_agendas WHERE uid = ? AND kind IN ('file', 'rdv') LIMIT 1");
-    $stmt->execute([$uid]);
+    $stmt = $pdo->prepare("SELECT * FROM t_agendas WHERE uid = ? AND kind IN ('file', 'rdv') AND id_societe = ? LIMIT 1");
+    $stmt->execute([$uid, api_tenant()]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
     return $row ?: null;
@@ -65,15 +65,15 @@ function api_file_find(PDO $pdo, string $uid): ?array
 
 if ($method === 'GET' && !$id) {
     $fileStmt = $pdo->prepare(
-        "SELECT * FROM t_agendas WHERE kind = 'file' AND DATE(event_at) = ? ORDER BY event_at ASC"
+        "SELECT * FROM t_agendas WHERE kind = 'file' AND id_societe = ? AND DATE(event_at) = ? ORDER BY event_at ASC"
     );
-    $fileStmt->execute([$day]);
+    $fileStmt->execute([api_tenant(), $day]);
     $fileRows = $fileStmt->fetchAll(PDO::FETCH_ASSOC);
 
     $rdvStmt = $pdo->prepare(
-        "SELECT * FROM t_agendas WHERE kind = 'rdv' AND DATE(event_at) = ? ORDER BY event_at ASC"
+        "SELECT * FROM t_agendas WHERE kind = 'rdv' AND id_societe = ? AND DATE(event_at) = ? ORDER BY event_at ASC"
     );
-    $rdvStmt->execute([$day]);
+    $rdvStmt->execute([api_tenant(), $day]);
     $rdvRows = $rdvStmt->fetchAll(PDO::FETCH_ASSOC);
 
     // Entrées file explicites + RDV du jour non déjà présents via rdv_id
@@ -154,8 +154,8 @@ if ($method === 'DELETE' && $id) {
         api_error('Introuvable', 404);
     }
     $kind = (string) ($row['kind'] ?? 'file');
-    $stmt = $pdo->prepare('DELETE FROM t_agendas WHERE uid = ? AND kind = ?');
-    $stmt->execute([$id, $kind]);
+    $stmt = $pdo->prepare('DELETE FROM t_agendas WHERE uid = ? AND kind = ? AND id_societe = ?');
+    $stmt->execute([$id, $kind, api_tenant()]);
     api_json(null, 200, 'Supprimé');
 }
 

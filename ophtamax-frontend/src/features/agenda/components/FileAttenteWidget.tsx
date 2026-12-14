@@ -1,24 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MaterialIcon } from '@/components/common/MaterialIcon'
 import { StatusBadge } from '@/components/common/StatusBadge'
 import { fetchFileAttente, updateFileAttenteStatut } from '@/features/agenda/services/agendaService'
 import { PATHS } from '@/routes/paths'
 import type { FileAttenteItem, StatutFileAttente } from '@/api/types/entities'
+import { getErrorMessage } from '@/api/client'
+import { STATUTS_FILE, TRANSITIONS_FILE, etat, type TransitionFile } from '@/utils/statuts'
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
 const POLLING_INTERVAL_MS = 30_000 // 30 secondes
 
-const STATUT_CONFIG: Record<
-  StatutFileAttente,
-  { label: string; variant: 'secondary' | 'primary' | 'success' | 'error' }
-> = {
-  en_attente:      { label: 'En attente',      variant: 'secondary' },
-  en_consultation: { label: 'En consultation', variant: 'primary' },
-  termine:         { label: 'Terminé',         variant: 'success' },
-  absent:          { label: 'Absent',          variant: 'error' },
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +41,8 @@ export function FileAttenteWidget() {
     },
   })
 
+  const [showClos, setShowClos] = useState(false)
+  const changeStatut = (id: string) => (statut: StatutFileAttente) => mutation.mutate({ id, statut })
   const actifs = file.filter((f) => f.statut !== 'termine' && f.statut !== 'absent')
   const termines = file.filter((f) => f.statut === 'termine' || f.statut === 'absent')
 
@@ -80,18 +76,52 @@ export function FileAttenteWidget() {
             <p className="text-label-sm">File vide pour aujourd&apos;hui</p>
           </div>
         ) : (
-          actifs.map((item, index) => <FileAttenteRow key={item.id} item={item} position={index + 1} onAction={(statut) => mutation.mutate({ id: item.id, statut })} />)
+          actifs.map((item, index) => (
+            <FileAttenteRow
+              key={item.id}
+              item={item}
+              position={index + 1}
+              pending={mutation.isPending}
+              onAction={changeStatut(item.id)}
+            />
+          ))
         )}
       </div>
 
-      {/* Terminés du jour */}
+      {mutation.isError && (
+        <p className="border-t border-outline-variant px-5 py-2 text-label-sm text-error">
+          {getErrorMessage(mutation.error)}
+        </p>
+      )}
+
+      {/* Terminés / absents du jour : consultables et réversibles */}
       {termines.length > 0 && (
-        <div className="border-t border-outline-variant px-5 py-3">
-          <p className="text-label-sm text-secondary">
-            <MaterialIcon name="check_circle" className="mr-1 inline text-[14px] text-success" />
-            {termines.length} patient{termines.length > 1 ? 's' : ''} terminé
-            {termines.length > 1 ? 's' : ''} aujourd&apos;hui
-          </p>
+        <div className="border-t border-outline-variant">
+          <button
+            type="button"
+            onClick={() => setShowClos((v) => !v)}
+            className="flex w-full items-center justify-between px-5 py-3 text-label-sm text-secondary hover:bg-surface-container-low"
+          >
+            <span>
+              <MaterialIcon name="check_circle" className="mr-1 inline text-[14px] text-success" />
+              {termines.length} patient{termines.length > 1 ? 's' : ''} terminé
+              {termines.length > 1 ? 's' : ''} ou absent{termines.length > 1 ? 's' : ''} aujourd&apos;hui
+            </span>
+            <MaterialIcon name={showClos ? 'expand_less' : 'expand_more'} className="text-[18px]" />
+          </button>
+          {showClos && (
+            <div className="max-h-64 divide-y divide-outline-variant overflow-y-auto">
+              {termines.map((item, index) => (
+                <FileAttenteRow
+                  key={item.id}
+                  item={item}
+                  position={index + 1}
+                  pending={mutation.isPending}
+                  onAction={changeStatut(item.id)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -103,11 +133,20 @@ export function FileAttenteWidget() {
 interface FileAttenteRowProps {
   item: FileAttenteItem
   position: number
+  pending: boolean
   onAction: (statut: StatutFileAttente) => void
 }
 
-function FileAttenteRow({ item, position, onAction }: FileAttenteRowProps) {
-  const cfg = STATUT_CONFIG[item.statut]
+const ACTION_STYLES: Record<TransitionFile['style'], string> = {
+  primary: 'bg-primary text-on-primary hover:bg-primary/90',
+  success: 'bg-success text-on-success hover:bg-success/90',
+  danger: 'border border-error/30 text-error hover:bg-error/5',
+  neutral: 'border border-outline-variant text-secondary hover:bg-surface-container-low',
+}
+
+function FileAttenteRow({ item, position, pending, onAction }: FileAttenteRowProps) {
+  const cfg = etat(STATUTS_FILE, item.statut)
+  const transitions = TRANSITIONS_FILE[item.statut] ?? []
   const wait = minutesWait(item.heure_arrivee)
 
   return (
@@ -128,7 +167,7 @@ function FileAttenteRow({ item, position, onAction }: FileAttenteRowProps) {
           <p className="text-label-sm text-secondary truncate">{item.motif}</p>
           <p className="mt-0.5 text-label-sm text-on-surface-variant">
             Arrivée : {new Date(item.heure_arrivee).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-            {wait > 0 && (
+            {wait > 0 && item.statut === 'en_attente' && (
               <span className={`ml-2 font-medium ${wait > 30 ? 'text-error' : 'text-secondary'}`}>
                 ({wait} min d&apos;attente)
               </span>
@@ -139,36 +178,18 @@ function FileAttenteRow({ item, position, onAction }: FileAttenteRowProps) {
 
       {/* Actions */}
       <div className="flex flex-wrap gap-2">
-        {item.statut === 'en_attente' && (
+        {transitions.map((t) => (
           <button
+            key={t.vers}
             type="button"
-            onClick={() => onAction('en_consultation')}
-            className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-label-sm text-on-primary hover:bg-primary/90"
+            disabled={pending}
+            onClick={() => onAction(t.vers)}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-label-sm disabled:opacity-50 ${ACTION_STYLES[t.style]}`}
           >
-            <MaterialIcon name="play_arrow" className="text-[14px]" />
-            Appeler
+            <MaterialIcon name={t.icon} className="text-[14px]" />
+            {t.label}
           </button>
-        )}
-        {item.statut === 'en_consultation' && (
-          <button
-            type="button"
-            onClick={() => onAction('termine')}
-            className="flex items-center gap-1.5 rounded-lg bg-success px-3 py-1.5 text-label-sm text-on-primary hover:bg-success/90"
-          >
-            <MaterialIcon name="check" className="text-[14px]" />
-            Terminer
-          </button>
-        )}
-        {item.statut === 'en_attente' && (
-          <button
-            type="button"
-            onClick={() => onAction('absent')}
-            className="flex items-center gap-1.5 rounded-lg border border-error/30 px-3 py-1.5 text-label-sm text-error hover:bg-error/5"
-          >
-            <MaterialIcon name="person_off" className="text-[14px]" />
-            Absent
-          </button>
-        )}
+        ))}
         <Link
           to={
             item.patient_id

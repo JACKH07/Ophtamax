@@ -1,38 +1,31 @@
 <?php
 require_once __DIR__ . '/../_bootstrap.php';
-api_require_user($pdo);
+require_once __DIR__ . '/../_factures.php';
+api_require_cabinet($pdo);
 api_consultation_ensure($pdo);
+api_facture_ensure($pdo);
+$tenant = api_tenant();
 
-$hasFactures = (bool) $pdo->query("SHOW TABLES LIKE 't_factures'")->fetch();
+$countStmt = $pdo->prepare(
+    "SELECT COUNT(*) FROM t_consultations WHERE id_societe = ? AND DATE(datecons) = ? AND uid IS NOT NULL AND uid <> ''"
+);
+$sumStmt = $pdo->prepare(
+    "SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE id_societe = ? AND statut = 'payee' AND date_fact = ?"
+);
 $activity = [];
 for ($i = 6; $i >= 0; $i--) {
     $day = date('Y-m-d', strtotime("-{$i} days"));
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) FROM t_consultations WHERE DATE(datecons) = ? AND uid IS NOT NULL AND uid <> ''"
-    );
-    $stmt->execute([$day]);
-    $recettes = 0.0;
-    if ($hasFactures) {
-        $sum = $pdo->prepare("SELECT COALESCE(SUM(montantfact), 0) FROM t_factures WHERE statut = 'payee' AND date_fact = ?");
-        $sum->execute([$day]);
-        $recettes = (float) $sum->fetchColumn();
-    }
+    $countStmt->execute([$tenant, $day]);
+    $sumStmt->execute([$tenant, $day]);
     $activity[] = [
         'date' => $day,
         'label' => date('D', strtotime($day)),
-        'consultations' => (int) $stmt->fetchColumn(),
-        'recettes' => $recettes,
+        'consultations' => (int) $countStmt->fetchColumn(),
+        'recettes' => (float) $sumStmt->fetchColumn(),
     ];
 }
 
-$diagRows = $pdo->query(
-    "SELECT LEFT(diagnostic, 40) AS label, COUNT(*) AS total
-     FROM t_consultations
-     WHERE diagnostic IS NOT NULL AND diagnostic != '' AND uid IS NOT NULL AND uid <> ''
-     GROUP BY LEFT(diagnostic, 40)
-     ORDER BY total DESC
-     LIMIT 5"
-)->fetchAll(PDO::FETCH_ASSOC);
+$diagRows = api_top_diagnostics($pdo, $tenant);
 $sum = max(1, array_sum(array_column($diagRows, 'total')));
 
 api_json([

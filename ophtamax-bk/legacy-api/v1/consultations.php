@@ -1,10 +1,15 @@
 <?php
 require_once __DIR__ . '/_bootstrap.php';
-api_require_user($pdo);
+$user = api_require_cabinet($pdo, ['ADMIN', 'SEC', 'OPHT', 'ASS']);
 api_consultation_ensure($pdo);
+$tenant = api_tenant();
 
 $method = $_SERVER['REQUEST_METHOD'];
 $id = api_route_id();
+
+if ($method !== 'GET') {
+    api_require_cabinet_permission($user, 'consultations.write');
+}
 
 if ($method === 'GET' && !$id) {
     $patientId = trim((string) ($_GET['patient_id'] ?? ''));
@@ -15,8 +20,8 @@ if ($method === 'GET' && !$id) {
     $perPage = min(200, max(1, (int) ($_GET['per_page'] ?? 10)));
     $offset = ($page - 1) * $perPage;
 
-    $where = ["uid IS NOT NULL AND uid <> ''"];
-    $params = [];
+    $where = ["uid IS NOT NULL AND uid <> ''", 'id_societe = ?'];
+    $params = [$tenant];
     if ($patientId !== '') {
         $where[] = 'idpatients = ?';
         $params[] = $patientId;
@@ -36,6 +41,12 @@ if ($method === 'GET' && !$id) {
         $where[] = 'DATE(datecons) <= ?';
         $params[] = $to;
     }
+    // État stocké dans details_json ; absent (anciennes consultations) = « terminee »
+    $statut = trim((string) ($_GET['statut'] ?? ''));
+    if (in_array($statut, ['brouillon', 'terminee'], true)) {
+        $where[] = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(details_json), details_json, NULL), '$.statut')), 'terminee') = ?";
+        $params[] = $statut;
+    }
     $sqlWhere = implode(' AND ', $where);
     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM t_consultations WHERE {$sqlWhere}");
     $countStmt->execute($params);
@@ -53,8 +64,8 @@ if ($method === 'GET' && !$id) {
 }
 
 if ($method === 'GET' && $id) {
-    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? LIMIT 1');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? AND id_societe = ? LIMIT 1');
+    $stmt->execute([$id, $tenant]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         api_error('Consultation introuvable', 404);
@@ -84,12 +95,13 @@ if ($method === 'POST' && !$id) {
 
     $stmt = $pdo->prepare(
         'INSERT INTO t_consultations
-            (uid, idpatients, nom_prenoms_pat, datecons, diagnostic, cat, ordonnance, prescription, details_json,
+            (id_societe, uid, idpatients, nom_prenoms_pat, datecons, diagnostic, cat, ordonnance, prescription, details_json,
              vl_Sans_corr, vl_avec_corr, vp_Sans_corr, vp_avec_corr, sphere, cylindre, axe0, pio_mmhg, addition,
              segment_anterieur, fond_oeil, prochain_rdv, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
+        $tenant,
         $newId,
         $patientId,
         $patientName,
@@ -104,15 +116,15 @@ if ($method === 'POST' && !$id) {
         $now,
         $now,
     ]);
-    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ?');
-    $stmt->execute([$newId]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? AND id_societe = ?');
+    $stmt->execute([$newId, $tenant]);
     api_json(api_map_consultation($stmt->fetch(PDO::FETCH_ASSOC)), 201, 'Consultation créée');
 }
 
 if ($method === 'PATCH' && $id) {
     $body = api_body();
-    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? LIMIT 1');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? AND id_societe = ? LIMIT 1');
+    $stmt->execute([$id, $tenant]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) {
         api_error('Consultation introuvable', 404);
@@ -132,19 +144,28 @@ if ($method === 'PATCH' && $id) {
         $details['statut'] = $statut;
     }
     $json = json_encode($details, JSON_UNESCAPED_UNICODE);
-    $upd = $pdo->prepare('UPDATE t_consultations SET details_json=?, updated_at=? WHERE uid=?');
-    $upd->execute([$json, date('Y-m-d H:i:s'), $id]);
-    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ?');
-    $stmt->execute([$id]);
+    $upd = $pdo->prepare('UPDATE t_consultations SET details_json=?, updated_at=? WHERE uid=? AND id_societe=?');
+    $upd->execute([$json, date('Y-m-d H:i:s'), $id, $tenant]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? AND id_societe = ?');
+    $stmt->execute([$id, $tenant]);
     api_json(api_map_consultation($stmt->fetch(PDO::FETCH_ASSOC)), 200, 'État mis à jour');
 }
 
 if ($method === 'PUT' && $id) {
     $body = api_body();
-    $stmt = $pdo->prepare('SELECT uid FROM t_consultations WHERE uid = ?');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT uid FROM t_consultations WHERE uid = ? AND id_societe = ?');
+    $stmt->execute([$id, $tenant]);
     if (!$stmt->fetch()) {
         api_error('Consultation introuvable', 404);
+    }
+    $patientId = trim((string) ($body['id_patient'] ?? ''));
+    $patientName = trim((string) ($body['patient_name'] ?? ''));
+    if ($patientId !== '') {
+        $label = api_patient_label($pdo, $patientId);
+        if ($label === '') {
+            api_error('Patient introuvable', 422);
+        }
+        $patientName = $label;
     }
     $details = api_consultation_details_json($body);
     $decoded = json_decode($details, true) ?: [];
@@ -157,11 +178,11 @@ if ($method === 'PUT' && $id) {
             idpatients=?, nom_prenoms_pat=?, diagnostic=?, cat=?, ordonnance=?, prescription=?, details_json=?,
             vl_Sans_corr=?, vl_avec_corr=?, vp_Sans_corr=?, vp_avec_corr=?, sphere=?, cylindre=?, axe0=?, pio_mmhg=?, addition=?,
             segment_anterieur=?, fond_oeil=?, prochain_rdv=?, updated_at=?
-         WHERE uid=?'
+         WHERE uid=? AND id_societe=?'
     );
     $upd->execute([
-        (string) ($body['id_patient'] ?? ''),
-        (string) ($body['patient_name'] ?? ''),
+        $patientId,
+        $patientName,
         (string) ($body['diagnostic'] ?? ''),
         (string) ($body['conduite_a_tenir'] ?? ''),
         (string) ($body['ordonnance'] ?? ''),
@@ -171,15 +192,19 @@ if ($method === 'PUT' && $id) {
         $rdvDate !== '' ? $rdvDate : null,
         $now,
         $id,
+        $tenant,
     ]);
-    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ?');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('SELECT * FROM t_consultations WHERE uid = ? AND id_societe = ?');
+    $stmt->execute([$id, $tenant]);
     api_json(api_map_consultation($stmt->fetch(PDO::FETCH_ASSOC)), 200, 'Consultation mise à jour');
 }
 
 if ($method === 'DELETE' && $id) {
-    $stmt = $pdo->prepare('DELETE FROM t_consultations WHERE uid = ?');
-    $stmt->execute([$id]);
+    $stmt = $pdo->prepare('DELETE FROM t_consultations WHERE uid = ? AND id_societe = ?');
+    $stmt->execute([$id, $tenant]);
+    if ($stmt->rowCount() === 0) {
+        api_error('Consultation introuvable', 404);
+    }
     api_json(null, 200, 'Consultation supprimée');
 }
 

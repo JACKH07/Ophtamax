@@ -7,17 +7,17 @@ import { MaterialIcon } from '@/components/common/MaterialIcon'
 import { updateFileAttenteStatut, updateRdvStatut } from '@/features/agenda/services/agendaService'
 import { PATHS } from '@/routes/paths'
 import { formatDateTimeFr } from '@/utils/date'
+import { StatusBadge } from '@/components/common/StatusBadge'
+import { ORDRE_RDV, STATUTS_RDV, etat } from '@/utils/statuts'
 
-const STATUS_LABELS: Record<WaitingQueueItem['status'], string> = {
-  en_consultation: 'En consultation',
-  en_attente: 'En attente',
-  termine: 'Terminé',
+/** État affiché : l'état précis du rendez-vous s'il est connu, sinon l'état simplifié. */
+function etatItem(item: WaitingQueueItem) {
+  return etat(STATUTS_RDV, item.statut_rdv || item.status)
 }
 
-const STATUS_STYLES: Record<WaitingQueueItem['status'], string> = {
-  en_consultation: 'bg-primary-container text-on-primary-container',
-  en_attente: 'bg-secondary-container text-on-secondary-fixed',
-  termine: 'bg-surface-variant text-on-surface-variant',
+/** Une entrée de file d'attente n'a pas d'état « planifié ». */
+function etatsPossibles(item: WaitingQueueItem): StatutRdv[] {
+  return item.source === 'file' ? ORDRE_RDV.filter((s) => s !== 'planifie') : ORDRE_RDV
 }
 
 const AVATAR_STYLES: Record<WaitingQueueItem['avatar_tone'], string> = {
@@ -26,22 +26,6 @@ const AVATAR_STYLES: Record<WaitingQueueItem['avatar_tone'], string> = {
   surface: 'bg-surface-variant text-on-surface-variant',
   muted: 'bg-surface-container-high text-secondary',
 }
-
-const STATUT_RDV_LABELS: Record<string, string> = {
-  planifie: 'Planifié',
-  en_attente: 'En attente',
-  en_consultation: 'En consultation',
-  termine: 'Terminé',
-  absent: 'Absent',
-}
-
-const ETATS_RDV: StatutRdv[] = [
-  'planifie',
-  'en_attente',
-  'en_consultation',
-  'termine',
-  'absent',
-]
 
 function getInitials(name: string): string {
   return name
@@ -63,11 +47,12 @@ export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
   const menuRef = useRef<HTMLDivElement>(null)
 
   const statutMutation = useMutation({
-    mutationFn: ({ item, statut }: { item: WaitingQueueItem; statut: StatutRdv }) => {
+    mutationFn: async ({ item, statut }: { item: WaitingQueueItem; statut: StatutRdv }): Promise<void> => {
       if (item.source === 'file') {
-        return updateFileAttenteStatut(item.id, statut as StatutFileAttente)
+        await updateFileAttenteStatut(item.id, statut as StatutFileAttente)
+        return
       }
-      return updateRdvStatut(item.id, statut)
+      await updateRdvStatut(item.id, statut)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dashboard', 'waiting-queue'] })
@@ -161,11 +146,7 @@ export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
                     {item.time}
                   </td>
                   <td className="px-5 py-3">
-                    <span
-                      className={`inline-flex items-center rounded-md px-2 py-1 text-label-sm ${STATUS_STYLES[item.status]}`}
-                    >
-                      {STATUS_LABELS[item.status]}
-                    </span>
+                    <StatusBadge label={etatItem(item).label} variant={etatItem(item).variant} />
                   </td>
                   <td className="px-5 py-3 text-body-sm text-secondary">{item.practitioner}</td>
                   <td className="relative px-5 py-3 text-right">
@@ -199,7 +180,7 @@ export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
                           {item.source !== undefined && item.source !== 'consultation' && (
                             <div className="border-t border-outline-variant py-1">
                               <p className="px-3 py-1 text-label-sm text-secondary">Changer l&apos;état</p>
-                              {ETATS_RDV.map((etat) => (
+                              {etatsPossibles(item).map((etat) => (
                                 <button
                                   key={etat}
                                   type="button"
@@ -214,7 +195,7 @@ export function WaitingQueueTable({ items }: WaitingQueueTableProps) {
                                     name={item.statut_rdv === etat ? 'check' : 'radio_button_unchecked'}
                                     className="text-[16px] text-primary"
                                   />
-                                  {STATUT_RDV_LABELS[etat]}
+                                  {STATUTS_RDV[etat].label}
                                 </button>
                               ))}
                             </div>
@@ -254,8 +235,7 @@ function RdvDetailModal({
   item: WaitingQueueItem
   onClose: () => void
 }) {
-  const statutKey = item.statut_rdv || item.status
-  const statutLabel = STATUT_RDV_LABELS[statutKey] || STATUS_LABELS[item.status]
+  const etatCourant = etatItem(item)
   const medecin = item.medecin || item.practitioner || '—'
   const motif = item.motif || item.reason || '—'
   const when = item.date_heure
@@ -313,11 +293,7 @@ function RdvDetailModal({
             <div className="flex justify-between gap-4">
               <dt className="text-secondary">Statut</dt>
               <dd>
-                <span
-                  className={`inline-flex items-center rounded-md px-2 py-1 text-label-sm ${STATUS_STYLES[item.status]}`}
-                >
-                  {statutLabel}
-                </span>
+                <StatusBadge label={etatCourant.label} variant={etatCourant.variant} />
               </dd>
             </div>
             {item.notes ? (

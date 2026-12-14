@@ -8,6 +8,7 @@ import { FileAttenteWidget } from '@/features/agenda/components/FileAttenteWidge
 import { fetchRendezVous } from '@/features/agenda/services/agendaService'
 import type { RendezVous } from '@/api/types/entities'
 import { formatDateFr } from '@/utils/date'
+import { ORDRE_RDV, STATUTS_RDV, STYLE_AGENDA_RDV } from '@/utils/statuts'
 
 function dayKey(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -175,13 +176,10 @@ export function AgendaPage() {
           {/* Légende statuts */}
           <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-3 shadow-sm">
             <p className="mb-2 text-label-sm font-semibold text-secondary">Légende</p>
-            {[
-              { color: 'bg-primary/30', label: 'Planifié' },
-              { color: 'bg-secondary/30', label: 'En attente' },
-              { color: 'bg-success/30', label: 'En consultation' },
-              { color: 'bg-outline/30', label: 'Terminé' },
-              { color: 'bg-error/30', label: 'Absent' },
-            ].map(({ color, label }) => (
+            {ORDRE_RDV.map((statut) => ({
+              color: STYLE_AGENDA_RDV[statut].dot,
+              label: STATUTS_RDV[statut].label,
+            })).map(({ color, label }) => (
               <div key={label} className="flex items-center gap-2 py-0.5">
                 <span className={`h-2.5 w-2.5 rounded-sm ${color}`} />
                 <span className="text-label-sm text-on-surface-variant">{label}</span>

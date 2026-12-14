@@ -24,7 +24,7 @@ export async function fetchPatients(search?: string): Promise<Patient[]> {
   const { data } = await apiClient.get<ApiResponse<Patient[]>>(ENDPOINTS.patients.list, {
     params: { search, per_page: 100 },
   })
-  return data.data
+  return [...data.data].sort(comparePatientName)
 }
 
 export async function fetchPatientsPage(
@@ -49,7 +49,9 @@ export async function fetchPatientsPage(
   const { data } = await apiClient.get<ApiResponse<Patient[]>>(ENDPOINTS.patients.list, {
     params: { search: search || undefined, page, per_page: perPage },
   })
-  return pageFromResponse(data, page, perPage)
+  const result = pageFromResponse(data, page, perPage)
+  // Le serveur trie déjà la page par NOM puis PRÉNOM : on garantit le même ordre à l'affichage
+  return { ...result, items: [...result.items].sort(comparePatientName) }
 }
 
 export async function fetchPatient(id: string): Promise<Patient> {

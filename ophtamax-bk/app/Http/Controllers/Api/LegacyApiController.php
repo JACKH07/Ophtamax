@@ -23,6 +23,17 @@ class LegacyApiController extends Controller
             ]);
         }
 
+        // Segments sûrs uniquement : bloque "..", les fichiers internes "_*.php" et tout caractère spécial
+        foreach (explode('/', rtrim($relative, '/')) as $segment) {
+            if (! preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]*$/', $segment)) {
+                return response()->json([
+                    'message' => 'Endpoint introuvable',
+                    'path' => '/api/v1/'.$relative,
+                ], 404);
+            }
+        }
+        $relative = rtrim($relative, '/');
+
         if (! defined('OPHTAMAX_EMBEDDED')) {
             define('OPHTAMAX_EMBEDDED', true);
         }
