@@ -55,7 +55,6 @@ let ordonnances: Ordonnance[] = []
 let prescriptionsLunettes: PrescriptionLunettes[] = []
 
 let users: AppUser[] = [
-  { id: 'u1', nom: '', prenoms: '', login_user: 'opht', email: 'opht@ophtamax.local', id_role: 'OPHT', fonction: 'Ophtalmologiste', actif: true },
   { id: 'u2', nom: '', prenoms: '', login_user: 'secretaire', email: 'sec@ophtamax.local', id_role: 'SEC', fonction: 'Secrétaire', actif: true },
   { id: 'u3', nom: '', prenoms: '', login_user: 'admin', email: 'admin@ophtamax.local', id_role: 'ADMIN', fonction: 'Administrateur', actif: true },
 ]

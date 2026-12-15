@@ -68,7 +68,7 @@ export function LoginPage() {
           {USE_MOCK && (
             <div className="mb-6 w-full rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface-variant">
               <p className="font-semibold text-on-surface">Mode démo</p>
-              <p className="mt-1">opht / opht · admin / admin · nkahydara / 12345</p>
+              <p className="mt-1">admin / admin · nkahydara / 12345</p>
             </div>
           )}
 

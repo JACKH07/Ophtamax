@@ -52,8 +52,8 @@ Implémentée dans `src/routes/rolePermissions.ts`.
       "id": "...",
       "nom": "",
       "prenoms": "",
-      "login_user": "opht",
-      "email": "opht@ophtamax.local",
+      "login_user": "medecin",
+      "email": "medecin@ophtamax.local",
       "id_role": "OPHT",
       "fonction": "Ophtalmologiste"
     },
@@ -70,6 +70,5 @@ Comptes de test :
 |-------------|--------------|------|
 | `admin` | `admin` | ADMIN |
 | `secretaire` | `secretaire` | SEC |
-| `opht` | `opht` | OPHT |
 | `assistant` | `assistant` | ASS |
 | `compta` | `compta` | COMPTA |

@@ -16,7 +16,6 @@ Ouvrir [http://localhost:5173](http://localhost:5173)
 
 | Identifiant | Mot de passe | Rôle |
 |-------------|--------------|------|
-| **opht** | **opht** | Ophtalmologiste (recommandé) |
 | admin | admin | Administrateur |
 | secretaire | secretaire | Secrétaire |
 | nkahydara | test | Assistante (compte v1) |

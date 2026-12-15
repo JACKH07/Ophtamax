@@ -26,18 +26,6 @@ const MOCK_USERS: Record<string, { password: string; user: User }> = {
       fonction: 'Secrétaire',
     },
   },
-  opht: {
-    password: 'opht',
-    user: {
-      id: '3',
-      nom: '',
-      prenoms: '',
-      login_user: 'opht',
-      email: 'opht@ophtamax.local',
-      id_role: 'OPHT',
-      fonction: 'Ophtalmologiste',
-    },
-  },
   nkahydara: {
     password: 'test',
     user: {
