@@ -197,21 +197,14 @@ function api_platform_ensure(PDO $pdo): void
 
     api_tenant_ensure($pdo, $societeId);
 
-    // Super Admin : accès initial superadmin / superadmin, sans configuration requise.
-    // Si SUPERADMIN_PASSWORD (12 caractères min.) est défini, il remplace ce mot de passe.
-    $superPassword = (string) ($_ENV['SUPERADMIN_PASSWORD'] ?? getenv('SUPERADMIN_PASSWORD') ?: '');
-    $superRow = $pdo->query(
-        "SELECT id, pswrd FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
-    )->fetch(PDO::FETCH_ASSOC);
-    if ($superRow && strlen($superPassword) >= 12 && api_verify_password('superadmin', $superRow['pswrd'] ?? '')) {
-        $newHash = api_hash_password($superPassword);
-        $pdo->prepare('UPDATE users SET pswrd = ?, password = ? WHERE id = ?')
-            ->execute([$newHash, $newHash, $superRow['id']]);
-    }
-    if (!$superRow) {
+    // Super Admin : accès superadmin / superadmin, créé s'il n'existe pas
+    $hasSuper = $pdo->query(
+        "SELECT id FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
+    )->fetchColumn();
+    if (!$hasSuper) {
         $now = date('Y-m-d H:i:s');
         $id = api_new_id();
-        $hash = api_hash_password(strlen($superPassword) >= 12 ? $superPassword : 'superadmin');
+        $hash = api_hash_password('superadmin');
         $stmt = $pdo->prepare(
             'INSERT INTO users (id, name, email, login_user, pswrd, password, nom, prenoms, id_role, fonction, id_societe, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
