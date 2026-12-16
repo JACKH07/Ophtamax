@@ -197,8 +197,8 @@ function api_platform_ensure(PDO $pdo): void
 
     api_tenant_ensure($pdo, $societeId);
 
-    // Super Admin : jamais de mot de passe par défaut. Il est créé (ou son ancien
-    // mot de passe "superadmin" remplacé) uniquement si SUPERADMIN_PASSWORD est défini.
+    // Super Admin : accès initial superadmin / superadmin, sans configuration requise.
+    // Si SUPERADMIN_PASSWORD (12 caractères min.) est défini, il remplace ce mot de passe.
     $superPassword = (string) ($_ENV['SUPERADMIN_PASSWORD'] ?? getenv('SUPERADMIN_PASSWORD') ?: '');
     $superRow = $pdo->query(
         "SELECT id, pswrd FROM users WHERE UPPER(COALESCE(id_role, '')) = 'SUPER_ADMIN' OR LOWER(login_user) = 'superadmin' LIMIT 1"
@@ -208,10 +208,10 @@ function api_platform_ensure(PDO $pdo): void
         $pdo->prepare('UPDATE users SET pswrd = ?, password = ? WHERE id = ?')
             ->execute([$newHash, $newHash, $superRow['id']]);
     }
-    if (!$superRow && strlen($superPassword) >= 12) {
+    if (!$superRow) {
         $now = date('Y-m-d H:i:s');
         $id = api_new_id();
-        $hash = api_hash_password($superPassword);
+        $hash = api_hash_password(strlen($superPassword) >= 12 ? $superPassword : 'superadmin');
         $stmt = $pdo->prepare(
             'INSERT INTO users (id, name, email, login_user, pswrd, password, nom, prenoms, id_role, fonction, id_societe, created_at, updated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)'
@@ -318,8 +318,8 @@ function api_map_societe(array $row): array
 }
 
 /**
- * Secret de signature des tokens : API_TOKEN_SECRET (.env), sinon APP_KEY Laravel.
- * Aucun secret par défaut : sans configuration, l'API refuse d'émettre/valider des tokens.
+ * Secret de signature des tokens : API_TOKEN_SECRET (.env), sinon APP_KEY Laravel,
+ * sinon une clé aléatoire propre à cette installation (storage/api_token.key).
  */
 function api_token_secret(): string
 {
@@ -344,7 +344,22 @@ function api_token_secret(): string
             return $secret = $value;
         }
     }
-    api_error('Configuration serveur incomplète : définissez API_TOKEN_SECRET ou APP_KEY (32 caractères minimum)', 500);
+
+    // storage/*.key est ignoré par git : chaque installation a sa propre clé
+    $file = dirname(__DIR__, 2) . '/storage/api_token.key';
+    if (!is_file($file)) {
+        $tmp = $file . '.' . bin2hex(random_bytes(6)) . '.key';
+        if (@file_put_contents($tmp, bin2hex(random_bytes(32))) !== false) {
+            @chmod($tmp, 0600);
+            @link($tmp, $file) || is_file($file) || @copy($tmp, $file);
+            @unlink($tmp);
+        }
+    }
+    $value = is_file($file) ? trim((string) @file_get_contents($file)) : '';
+    if (strlen($value) >= 32) {
+        return $secret = $value;
+    }
+    api_error('Configuration serveur incomplète : définissez APP_KEY dans le .env ou rendez le dossier storage accessible en écriture', 500);
     return '';
 }
 

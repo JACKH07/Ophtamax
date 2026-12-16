@@ -26,11 +26,6 @@ if (!$user || !api_verify_password($password, $user['pswrd'] ?? '')) {
 
 $payload = api_user_payload($user);
 
-// L'ancien mot de passe par défaut du Super Admin est public : on le refuse.
-if ($payload['id_role'] === 'SUPER_ADMIN' && $password === 'superadmin') {
-    api_error('Mot de passe par défaut désactivé : définissez SUPERADMIN_PASSWORD (12 caractères min.) dans le .env du serveur', 403);
-}
-
 if ($payload['id_role'] !== 'SUPER_ADMIN') {
     $soc = $pdo->prepare('SELECT actif FROM societes WHERE id = ? LIMIT 1');
     $soc->execute([(string) ($user['id_societe'] ?? '')]);

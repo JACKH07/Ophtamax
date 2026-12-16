@@ -15,4 +15,4 @@ mysql -h "$HOST" -u "$USER" -e "CREATE DATABASE IF NOT EXISTS \`${DB}\` CHARACTE
 mysql -h "$HOST" -u "$USER" "$DB" < "$DUMP"
 mysql -h "$HOST" -u "$USER" "$DB" -e "DELETE FROM platform_settings WHERE cle='legacy_dump_sync';" 2>/dev/null || true
 echo "Import OK dans ${DB}. Relancez l'API puis connectez-vous pour déclencher la synchro."
-echo "Compte dump: nkahydara (mot de passe OpticMax d origine)  ·  Super Admin: superadmin / valeur de SUPERADMIN_PASSWORD (.env)"
+echo "Compte dump: nkahydara (mot de passe OpticMax d origine)  ·  Super Admin: superadmin / superadmin, ou SUPERADMIN_PASSWORD si défini dans le .env"
